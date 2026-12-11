@@ -1,0 +1,80 @@
+//! Deferred lighting pass. Reads the G-buffer + depth, rebuilds the world position from depth with
+//! the per-eye inverse view-projection, and shades: 1 directional sun, hemisphere ambient, fog, sky.
+//! Runs once per eye (viewport/scissor select the eye's half of the wide target).
+const std = @import("std");
+const gpu = std.spirv;
+const t = @import("gpu_types");
+const V2 = @Vector(2, f32);
+const V3 = @Vector(3, f32);
+const V4 = @Vector(4, f32);
+
+fn Tex2D() type {
+    return @SpirvType(.{ .sampled_image = @SpirvType(.{ .image = .{
+        .dim = .@"2d",
+        .usage = .{ .sampled = f32 },
+        .format = .unknown,
+        .arrayed = false,
+        .depth = .not_depth,
+        .multisampled = false,
+        .access = .unknown,
+    } }) });
+}
+const Tex = Tex2D();
+
+extern const pc: t.LightPush addrspace(.push_constant);
+const ubo = @extern(*addrspace(.uniform) const t.FrameUbo, .{ .name = "ubo", .decoration = .{ .descriptor = .{ .set = 0, .binding = 0 } } });
+const g_albedo = @extern(*addrspace(.constant) const Tex, .{ .name = "g_albedo", .decoration = .{ .descriptor = .{ .set = 0, .binding = 1 } } });
+const g_normal = @extern(*addrspace(.constant) const Tex, .{ .name = "g_normal", .decoration = .{ .descriptor = .{ .set = 0, .binding = 2 } } });
+const g_depth = @extern(*addrspace(.constant) const Tex, .{ .name = "g_depth", .decoration = .{ .descriptor = .{ .set = 0, .binding = 3 } } });
+const out_color = @extern(*addrspace(.output) V4, .{ .name = "out_color", .decoration = .{ .location = 0 } });
+
+inline fn saturate(x: f32) f32 {
+    return @min(@max(x, 0.0), 1.0);
+}
+inline fn mix3(a: V3, b: V3, k: f32) V3 {
+    return a + (b - a) * @as(V3, @splat(k));
+}
+
+export fn main() callconv(.{ .spirv_fragment = .{} }) void {
+    const eye: u32 = @intFromFloat(pc.params[0]);
+    const fc = gpu.frag_coord;
+    const size = ubo.screen;
+    const uv: V2 = .{ fc[0] * size[2], fc[1] * size[3] };
+    const depth = gpu.imageSampleImplicitLod(g_depth, uv)[0];
+
+    // NDC inside THIS eye's viewport (left eye = left half of the wide target).
+    const eye_w = size[0] * 0.5;
+    const ndc_x = (fc[0] - @as(f32, @floatFromInt(eye)) * eye_w) / eye_w * 2.0 - 1.0;
+    const ndc_y = fc[1] * size[3] * 2.0 - 1.0;
+    const base = eye * 4;
+    const clip: V4 = .{ ndc_x, ndc_y, depth, 1.0 };
+    const w4 = ubo.inv_vp[base] * @as(V4, @splat(clip[0])) +
+        ubo.inv_vp[base + 1] * @as(V4, @splat(clip[1])) +
+        ubo.inv_vp[base + 2] * @as(V4, @splat(clip[2])) +
+        ubo.inv_vp[base + 3] * @as(V4, @splat(clip[3]));
+    const wpos: V3 = .{ w4[0] / w4[3], w4[1] / w4[3], w4[2] / w4[3] };
+    const eye_pos: V3 = .{ ubo.eye_pos[eye][0], ubo.eye_pos[eye][1], ubo.eye_pos[eye][2] };
+    const to_p = wpos - eye_pos;
+    const dist = @sqrt(to_p[0] * to_p[0] + to_p[1] * to_p[1] + to_p[2] * to_p[2]);
+    const dir = to_p / @as(V3, @splat(dist));
+
+    const horizon: V3 = .{ 0.62, 0.70, 0.82 };
+    const zenith: V3 = .{ 0.16, 0.30, 0.58 };
+    var color: V3 = undefined;
+    if (depth >= 1.0) {
+        color = mix3(horizon, zenith, saturate(dir[1] * 1.5));
+    } else {
+        const a = gpu.imageSampleImplicitLod(g_albedo, uv);
+        const nraw = gpu.imageSampleImplicitLod(g_normal, uv);
+        const n: V3 = .{ nraw[0] * 2.0 - 1.0, nraw[1] * 2.0 - 1.0, nraw[2] * 2.0 - 1.0 };
+        const sun: V3 = .{ ubo.sun_dir[0], ubo.sun_dir[1], ubo.sun_dir[2] };
+        const ndl = saturate(n[0] * sun[0] + n[1] * sun[1] + n[2] * sun[2]);
+        const hemi = mix3(V3{ 0.10, 0.09, 0.08 }, V3{ 0.30, 0.38, 0.52 }, n[1] * 0.5 + 0.5);
+        const sun_c: V3 = .{ ubo.sun_color[0], ubo.sun_color[1], ubo.sun_color[2] };
+        const lit = sun_c * @as(V3, @splat(ndl)) + hemi;
+        const surf: V3 = .{ a[0] * lit[0], a[1] * lit[1], a[2] * lit[2] };
+        const fog = 1.0 - @exp(-dist * 0.015);
+        color = mix3(surf, horizon, fog);
+    }
+    out_color.* = .{ color[0], color[1], color[2], 1.0 };
+}
