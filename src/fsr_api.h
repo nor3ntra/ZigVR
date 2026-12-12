@@ -92,6 +92,25 @@ static inline void zigvrFsrClose(ZigvrFsr* fsr) {
     ZeroMemory(fsr, sizeof(*fsr));
 }
 
+
+static inline uint32_t zigvrFsrGetProviderVersion(
+    ZigvrFsr* fsr, char* output, uint32_t outputCapacity)
+{
+    if (!fsr || !fsr->context || !output || outputCapacity < 2)
+        return FFX_API_RETURN_ERROR_PARAMETER;
+    output[0] = 0;
+    struct ffxQueryGetProviderVersion q = {0};
+    q.header.type = FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION;
+    const uint32_t result = fsr->functions.Query(&fsr->context, &q.header);
+    if (result != FFX_API_RETURN_OK || !q.versionName)
+        return result == FFX_API_RETURN_OK ? FFX_API_RETURN_ERROR : result;
+    const size_t length = strlen(q.versionName);
+    const size_t count = length < outputCapacity - 1 ? length : outputCapacity - 1;
+    memcpy(output, q.versionName, count);
+    output[count] = 0;
+    return FFX_API_RETURN_OK;
+}
+
 static inline uint32_t zigvrFsrGetJitterPhaseCount(
     ZigvrFsr* fsr, uint32_t renderWidth, uint32_t displayWidth, int32_t* phaseCount)
 {
