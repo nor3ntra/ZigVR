@@ -210,7 +210,7 @@ pub const Renderer = struct {
         if (comptime builtin.os.tag == .windows) {
             const rc = c.zigvrFsrOpenFromExe(&r.fsr, r.ctx.device, r.ctx.phys, r.ctx.ifns.GetDeviceProcAddr, r.wide_w, r.eye_h);
             if (rc == c.FFX_API_RETURN_OK) {
-                var provider_version: [96]u8 = [_]u8{0} ** 96;
+                var provider_version: [96]u8 = std.mem.zeroes([96]u8);
                 const vrc = c.zigvrFsrGetProviderVersion(&r.fsr, &provider_version[0], @intCast(provider_version.len));
                 const provider_name = std.mem.sliceTo(provider_version[0..], 0);
                 if (vrc != c.FFX_API_RETURN_OK or std.mem.indexOf(u8, provider_name, "4.") == null) {
