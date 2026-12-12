@@ -577,11 +577,13 @@ pub const Xr = struct {
         for (&v) |*e| e.* = std.mem.zeroInit(c.XrViewConfigurationView, .{ .@"type" = c.XR_TYPE_VIEW_CONFIGURATION_VIEW });
         try xrCheck(x.f.EnumerateViewConfigurationViews.?(x.instance, x.system, c.XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 2, &n, &v), "EnumerateViewConfigurationViews");
         const ss = std.math.clamp(supersample, 0.25, 2.0);
-        x.eye_w = @intFromFloat(@as(f32, @floatFromInt(v[0].recommendedImageRectWidth)) * ss);
-        x.eye_h = @intFromFloat(@as(f32, @floatFromInt(v[0].recommendedImageRectHeight)) * ss);
+        const recommended_w = v[0].recommendedImageRectWidth;
+        const recommended_h = v[0].recommendedImageRectHeight;
+        x.eye_w = @intFromFloat(@as(f32, @floatFromInt(recommended_w)) * ss);
+        x.eye_h = @intFromFloat(@as(f32, @floatFromInt(recommended_h)) * ss);
         x.eye_w &= ~@as(u32, 1);
         x.eye_h &= ~@as(u32, 1);
-        std.log.info("render size per eye: {d}x{d}", .{ x.eye_w, x.eye_h });
+        std.log.info("render size per eye: {d}x{d} (recommended {d}x{d}, multiplier {d:.2}x)", .{ x.eye_w, x.eye_h, recommended_w, recommended_h, ss });
     }
 
     /// Creates the (wide, side-by-side) swapchain and registers its images with the renderer.
