@@ -131,9 +131,9 @@ pub const Level = struct {
             if (r.walkable()) continue;
             const ext = (r.width + r.run) * 0.5 + radius;
             if (@abs(x - r.x) > ext or @abs(z - r.z) > ext) continue;
-            if (@abs(topOfRamp(r, x, z)) != std.math.inf(f32)) return true;
+            if (!std.math.isInf(topOfRamp(r, x, z))) return true;
             inline for (ring) |d| {
-                if (@abs(topOfRamp(r, x + d[0] * radius, z + d[1] * radius)) != std.math.inf(f32)) return true;
+                if (!std.math.isInf(topOfRamp(r, x + d[0] * radius, z + d[1] * radius))) return true;
             }
         }
         return false;
