@@ -72,14 +72,14 @@ static inline uint32_t zigvrFsrOpenFromExe(
     char path[MAX_PATH + 1] = {0};
     DWORD n = GetModuleFileNameA(NULL, path, MAX_PATH);
     if (!n || n >= MAX_PATH) return FFX_API_RETURN_ERROR;
-    char* slash = strrchr(path, '\\\\');
+    char* slash = strrchr(path, '\\');
     char* forward = strrchr(path, '/');
-    if (!slash || (forward && forward > slash)) slash = forward;
+    if (forward && (!slash || forward > slash)) slash = forward;
     if (!slash) return FFX_API_RETURN_ERROR;
     slash[1] = 0;
-    if (strlen(path) + sizeof("amd-fsr-sdk\\\\amd_fidelityfx_loader_vk.dll") > MAX_PATH)
+    if (strlen(path) + sizeof("amd-fsr-sdk\\amd_fidelityfx_loader_vk.dll") > MAX_PATH)
         return FFX_API_RETURN_ERROR;
-    strcat(path, "amd-fsr-sdk\\\\amd_fidelityfx_loader_vk.dll");
+    strcat(path, "amd-fsr-sdk\\amd_fidelityfx_loader_vk.dll");
     return zigvrFsrOpen(fsr, path, device, physicalDevice, getDeviceProcAddr, width, height);
 }
 
