@@ -157,6 +157,7 @@ pub const Renderer = struct {
     fsr_jitter: [2]f32 = .{ 0, 0 },
     previous_vp: [2]math.Mat4 = undefined,
     has_previous_vp: bool = false,
+    fsr_output_initialized: bool = false,
     gbuf_rp: c.VkRenderPass = null,
     light_rp: c.VkRenderPass = null,
     fxaa_rp: c.VkRenderPass = null,
@@ -706,7 +707,13 @@ pub const Renderer = struct {
         for (0..2) |e| {
             const eye = scene.eyes[e];
             const view = math.Mat4.fromPose(eye.pos, eye.rot).rigidInverse();
-            const proj = math.Mat4.projectionFov(eye.fov[0], eye.fov[1], eye.fov[2], eye.fov[3], 0.05, 200.0);
+            var proj = math.Mat4.projectionFov(eye.fov[0], eye.fov[1], eye.fov[2], eye.fov[3], 0.05, 200.0);
+            if (r.fsr_enabled) {
+                const jitter_ndc_x = 2.0 * r.fsr_jitter[0] / @as(f32, @floatFromInt(r.eye_w));
+                const jitter_ndc_y = -2.0 * r.fsr_jitter[1] / @as(f32, @floatFromInt(r.eye_h));
+                proj.c[2][0] -= jitter_ndc_x;
+                proj.c[2][1] -= jitter_ndc_y;
+            }
             const vp = proj.mul(view);
             const inv = vp.inverse();
             inline for (0..4) |k| {
@@ -842,6 +849,20 @@ pub const Renderer = struct {
 
         // ---------------- pass 2.5: AMD FSR temporal Native AA ----------------
         if (comptime builtin.os.tag == .windows) if (r.fsr_enabled) {
+            var input_barrier = std.mem.zeroInit(c.VkImageMemoryBarrier, .{
+                .sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                .srcAccessMask = if (r.fsr_output_initialized) c.VK_ACCESS_SHADER_READ_BIT else 0,
+                .dstAccessMask = c.VK_ACCESS_SHADER_WRITE_BIT,
+                .oldLayout = if (r.fsr_output_initialized) c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL else c.VK_IMAGE_LAYOUT_UNDEFINED,
+                .newLayout = c.VK_IMAGE_LAYOUT_GENERAL,
+                .srcQueueFamilyIndex = c.VK_QUEUE_FAMILY_IGNORED,
+                .dstQueueFamilyIndex = c.VK_QUEUE_FAMILY_IGNORED,
+                .image = r.fsr_output.img,
+                .subresourceRange = .{ .aspectMask = c.VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1 },
+            });
+            d.CmdPipelineBarrier.?(cmd,
+                if (r.fsr_output_initialized) c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT else c.VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                c.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, null, 0, null, 1, &input_barrier);
             const eye_fov = scene.eyes[0].fov[2] - scene.eyes[0].fov[3];
             const dispatch_result = c.zigvrFsrDispatch(&r.fsr, cmd, r.final_color.img, r.depth.img, r.motion.img, r.fsr_output.img, r.wide_w, r.eye_h, r.fsr_jitter[0], r.fsr_jitter[1], 1000.0 / 72.0, eye_fov, if (r.frame <= 1) 1 else 0);
             if (dispatch_result != c.FFX_API_RETURN_OK) {
@@ -860,6 +881,7 @@ pub const Renderer = struct {
                 .subresourceRange = .{ .aspectMask = c.VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1 },
             });
             d.CmdPipelineBarrier.?(cmd, c.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, null, 0, null, 1, &out_barrier);
+            r.fsr_output_initialized = true;
         }
 
         // ---------------- pass 3: FXAA / final copy ----------------
