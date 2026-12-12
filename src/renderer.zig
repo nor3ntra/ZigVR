@@ -208,9 +208,9 @@ pub const Renderer = struct {
         if (comptime builtin.os.tag == .windows) {
             const rc = c.zigvrFsrOpenFromExe(&r.fsr, r.ctx.device, r.ctx.phys, r.ctx.ifns.GetDeviceProcAddr, r.wide_w, r.eye_h);
             if (rc == c.FFX_API_RETURN_OK) {
-                var provider_version: [96]u8 = @splat(0);
-                const vrc = c.zigvrFsrGetProviderVersion(&r.fsr, &provider_version[0], provider_version.len);
-                const provider_name = std.mem.sliceTo(&provider_version, 0);
+                var provider_version: [96]u8 = [_]u8{0} ** 96;
+                const vrc = c.zigvrFsrGetProviderVersion(&r.fsr, &provider_version[0], @intCast(provider_version.len));
+                const provider_name = std.mem.sliceTo(provider_version[0..], 0);
                 if (vrc != c.FFX_API_RETURN_OK or std.mem.indexOf(u8, provider_name, "4.") == null) {
                     std.log.warn("FSR provider is not confirmed as FSR 4 (query code {d}, provider '{s}'); using FXAA fallback", .{ vrc, provider_name });
                     c.zigvrFsrClose(&r.fsr);
@@ -960,9 +960,6 @@ pub const Renderer = struct {
         }
         for (r.fences) |f| if (f != null) d.DestroyFence.?(dev, f, null);
         if (r.cmd_pool != null) d.DestroyCommandPool.?(dev, r.cmd_pool, null);
-        if (r.fsr_enabled) {
-            if (comptime builtin.os.tag == .windows) c.zigvrFsrClose(&r.fsr);
-        }
         if (r.gbuf_pipe != null) d.DestroyPipeline.?(dev, r.gbuf_pipe, null);
         if (r.light_pipe != null) d.DestroyPipeline.?(dev, r.light_pipe, null);
         if (r.fxaa_pipe != null) d.DestroyPipeline.?(dev, r.fxaa_pipe, null);
