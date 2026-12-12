@@ -635,7 +635,7 @@ pub const Renderer = struct {
         var v = view;
         var fci = std.mem.zeroInit(c.VkFramebufferCreateInfo, .{
             .sType = c.VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
-            .renderPass = r.light_rp,
+            .renderPass = r.fxaa_rp,
             .attachmentCount = 1,
             .pAttachments = &v,
             .width = r.wide_w,
@@ -759,7 +759,7 @@ pub const Renderer = struct {
         var lrpbi = std.mem.zeroInit(c.VkRenderPassBeginInfo, .{
             .sType = c.VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
             .renderPass = r.light_rp,
-            .framebuffer = tgt.fb,
+            .framebuffer = r.light_fb,
             .renderArea = .{ .offset = .{ .x = 0, .y = 0 }, .extent = .{ .width = r.wide_w, .height = r.eye_h } },
         });
         d.CmdBeginRenderPass.?(cmd, &lrpbi, c.VK_SUBPASS_CONTENTS_INLINE);
@@ -770,6 +770,25 @@ pub const Renderer = struct {
             r.setEyeViewport(cmd, e);
             var lp: gpu.LightPush = .{ .params = .{ @floatFromInt(e), 0, 0, 0 } };
             d.CmdPushConstants.?(cmd, r.pipe_layout, c.VK_SHADER_STAGE_VERTEX_BIT | c.VK_SHADER_STAGE_FRAGMENT_BIT, 0, @sizeOf(gpu.LightPush), &lp);
+            d.CmdDraw.?(cmd, 3, 1, 0, 0);
+        }
+        d.CmdEndRenderPass.?(cmd);
+
+        // ---------------- pass 3: FXAA ----------------
+        var frpbi = std.mem.zeroInit(c.VkRenderPassBeginInfo, .{
+            .sType = c.VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
+            .renderPass = r.fxaa_rp,
+            .framebuffer = tgt.fb,
+            .renderArea = .{ .offset = .{ .x = 0, .y = 0 }, .extent = .{ .width = r.wide_w, .height = r.eye_h } },
+        });
+        d.CmdBeginRenderPass.?(cmd, &frpbi, c.VK_SUBPASS_CONTENTS_INLINE);
+        d.CmdBindPipeline.?(cmd, c.VK_PIPELINE_BIND_POINT_GRAPHICS, r.fxaa_pipe);
+        d.CmdBindDescriptorSets.?(cmd, c.VK_PIPELINE_BIND_POINT_GRAPHICS, r.pipe_layout, 0, 1, &r.sets[slot], 0, null);
+        for (0..2) |eye| {
+            const e: u32 = @intCast(eye);
+            r.setEyeViewport(cmd, e);
+            var fp: gpu.LightPush = .{ .params = .{ @floatFromInt(e), 0, 0, 0 } };
+            d.CmdPushConstants.?(cmd, r.pipe_layout, c.VK_SHADER_STAGE_VERTEX_BIT | c.VK_SHADER_STAGE_FRAGMENT_BIT, 0, @sizeOf(gpu.LightPush), &fp);
             d.CmdDraw.?(cmd, 3, 1, 0, 0);
         }
         d.CmdEndRenderPass.?(cmd);
