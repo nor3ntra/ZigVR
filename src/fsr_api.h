@@ -55,7 +55,7 @@ static inline uint32_t zigvrFsrOpen(
     struct ffxCreateContextDescUpscale upscale = {0};
     upscale.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
     upscale.header.pNext = &upscaleVersion.header;
-    upscale.flags = FFX_UPSCALE_ENABLE_DEBUG_CHECKING | FFX_UPSCALE_ENABLE_NON_LINEAR_COLORSPACE | FFX_UPSCALE_ENABLE_MOTION_VECTORS_JITTER_CANCELLATION | FFX_UPSCALE_ENABLE_AUTO_EXPOSURE;
+    upscale.flags = FFX_UPSCALE_ENABLE_DEBUG_CHECKING | FFX_UPSCALE_ENABLE_MOTION_VECTORS_JITTER_CANCELLATION | FFX_UPSCALE_ENABLE_AUTO_EXPOSURE;
     upscale.maxRenderSize.width = width;
     upscale.maxRenderSize.height = height;
     upscale.maxUpscaleSize.width = width;
@@ -173,7 +173,7 @@ static inline uint32_t zigvrFsrDispatch(
     struct ffxDispatchDescUpscale dispatch = {0};
     dispatch.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
     dispatch.commandList = (void*)commandBuffer;
-    dispatch.color = zigvrFsrResource(color, FFX_API_SURFACE_FORMAT_R8G8B8A8_SRGB,
+    dispatch.color = zigvrFsrResource(color, FFX_API_SURFACE_FORMAT_R16G16B16A16_FLOAT,
         width, height, FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_COMPUTE_READ);
     dispatch.depth = zigvrFsrResource(depth, FFX_API_SURFACE_FORMAT_R32_FLOAT,
         width, height, FFX_API_RESOURCE_USAGE_READ_ONLY | FFX_API_RESOURCE_USAGE_DEPTHTARGET, FFX_API_RESOURCE_STATE_COMPUTE_READ);
@@ -200,7 +200,7 @@ static inline uint32_t zigvrFsrDispatch(
     dispatch.cameraFar = 200.0f;
     dispatch.cameraFovAngleVertical = verticalFov;
     dispatch.viewSpaceToMetersFactor = 1.0f;
-    dispatch.flags = FFX_UPSCALE_FLAG_NON_LINEAR_COLOR_SRGB;
+    dispatch.flags = 0;
     return fsr->functions.Dispatch(&fsr->context, &dispatch.header);
 }
 
