@@ -82,6 +82,14 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&b.addRunArtifact(tests).step);
     test_step.dependOn(&b.addRunArtifact(math_tests).step);
 
+    // Download AMD's signed Vulkan FSR runtime DLLs (Windows only; explicit because it requires network access).
+    const fsr_runtime_step = b.step("fsr-runtime", "Install AMD FSR SDK 2.4.0 Vulkan runtime DLLs into zig-out/bin/amd-fsr-sdk");
+    const fsr_runtime_cmd = b.addSystemCommand(&.{
+        "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+    });
+    fsr_runtime_cmd.addFileArg(b.path("tools/install_amd_fsr_runtime.ps1"));
+    fsr_runtime_step.dependOn(&fsr_runtime_cmd.step);
+
     // `zig build shaders` compiles only the shaders (fast feedback loop for shader work).
     const shaders_step = b.step("shaders", "Compile shaders to SPIR-V only");
     for (shader_paths, shader_names) |p, n| shaders_step.dependOn(&b.addInstallFileWithDir(p, .prefix, b.fmt("shaders/{s}.spv", .{n})).step);

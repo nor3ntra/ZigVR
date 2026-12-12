@@ -31,6 +31,7 @@ zig build                                   # native, optimised (ReleaseFast is 
 zig build -Dtarget=x86_64-windows-gnu       # the VDXR / Windows build -> zig-out/bin/zigvr.exe
 zig build test                              # unit tests (math, level, player, meshes)
 zig build shaders                           # compile only the shaders to zig-out/shaders/*.spv
+zig build fsr-runtime                       # Windows: install AMD FSR SDK 2.4.0 Vulkan DLLs for Native AA integration
 ```
 
 ## Run
@@ -96,3 +97,9 @@ src/level.zig        the test level (comptime)    src/headless.zig  no-headset m
 src/math.zig         vectors, quats, matrices     src/meshes.zig    comptime cube + wedge meshes
 src/gpu_types.zig    CPU<->GPU shared layouts     src/shaders/      GLSL-free shaders written in Zig
 ```
+
+## AMD FSR runtime (Windows)
+
+The AMD FSR 4 Vulkan runtime uses AMD's signed SDK 2.4.0 DLLs. Run `zig build fsr-runtime` to place the Vulkan loader and upscaler DLLs in `zig-out/bin/amd-fsr-sdk`. The installer downloads the upscaler directly from AMD's official SDK v2.4.0 tag and verifies its Git blob SHA-1 and file size before installing it. The loader DLL is kept in `third_party/amd-fsr-sdk` and copied into the runtime folder.
+
+This supplies the vendor runtime only; the renderer still needs the FSR API dispatch and temporal inputs before Native AA is active. FSR 4 support is Vulkan/Windows-specific in this project.
