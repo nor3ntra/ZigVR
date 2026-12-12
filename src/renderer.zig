@@ -220,7 +220,9 @@ pub const Renderer = struct {
                 }
                 r.fsr_enabled = true;
                 std.log.info("Active AMD upscaler provider: {s}", .{provider_name});
+                std.log.info("Querying FSR jitter phases (render {d}x{d}, display width {d})", .{ r.wide_w, r.eye_h, r.wide_w });
                 const qrc = c.zigvrFsrGetJitterPhaseCount(&r.fsr, r.wide_w, r.wide_w, &r.fsr_phase_count);
+                std.log.info("FSR jitter phase query returned code {d}, phase count {d}", .{ qrc, r.fsr_phase_count });
                 if (qrc != c.FFX_API_RETURN_OK or r.fsr_phase_count <= 0) {
                     std.log.warn("FSR jitter query failed (code {d}); temporal AA disabled", .{qrc});
                     c.zigvrFsrClose(&r.fsr);
