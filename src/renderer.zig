@@ -297,7 +297,7 @@ pub const Renderer = struct {
                 .srcStageMask = all_writes,
                 .dstStageMask = c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | c.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                 .srcAccessMask = c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | c.VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-                .dstAccessMask = c.VK_ACCESS_SHADER_READ_BIT,
+                .dstAccessMask = @as(c.VkAccessFlags, @intCast(c.VK_ACCESS_SHADER_READ_BIT)),
                 .dependencyFlags = 0,
             },
         };
@@ -347,7 +347,7 @@ pub const Renderer = struct {
                 .srcStageMask = c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                 .dstStageMask = c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | c.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                 .srcAccessMask = c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-                .dstAccessMask = c.VK_ACCESS_SHADER_READ_BIT,
+                .dstAccessMask = @as(c.VkAccessFlags, @intCast(c.VK_ACCESS_SHADER_READ_BIT)),
                 .dependencyFlags = 0,
             },
         };
@@ -883,10 +883,10 @@ pub const Renderer = struct {
                 .dstAccessMask = @as(c.VkAccessFlags, @intCast(c.VK_ACCESS_SHADER_WRITE_BIT)),
                 .oldLayout = @as(c.VkImageLayout, @intCast(if (r.fsr_output_initialized) c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL else c.VK_IMAGE_LAYOUT_UNDEFINED)),
                 .newLayout = @as(c.VkImageLayout, @intCast(c.VK_IMAGE_LAYOUT_GENERAL)),
-                .srcQueueFamilyIndex = @intCast(c.VK_QUEUE_FAMILY_IGNORED),
-                .dstQueueFamilyIndex = @intCast(c.VK_QUEUE_FAMILY_IGNORED),
+                .srcQueueFamilyIndex = @as(u32, @intCast(c.VK_QUEUE_FAMILY_IGNORED)),
+                .dstQueueFamilyIndex = @as(u32, @intCast(c.VK_QUEUE_FAMILY_IGNORED)),
                 .image = r.fsr_output.img,
-                .subresourceRange = .{ .aspectMask = @intCast(c.VK_IMAGE_ASPECT_COLOR_BIT), .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1 },
+                .subresourceRange = .{ .aspectMask = @as(c.VkImageAspectFlags, @intCast(c.VK_IMAGE_ASPECT_COLOR_BIT)), .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1 },
             });
             d.CmdPipelineBarrier.?(cmd,
                 if (r.fsr_output_initialized) c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT else c.VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
@@ -898,15 +898,15 @@ pub const Renderer = struct {
                 return error.FsrDispatch;
             }
             var out_barrier = std.mem.zeroInit(c.VkImageMemoryBarrier, .{
-                .sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-                .srcAccessMask = c.VK_ACCESS_SHADER_WRITE_BIT,
-                .dstAccessMask = c.VK_ACCESS_SHADER_READ_BIT,
-                .oldLayout = c.VK_IMAGE_LAYOUT_GENERAL,
-                .newLayout = c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                .srcQueueFamilyIndex = c.VK_QUEUE_FAMILY_IGNORED,
-                .dstQueueFamilyIndex = c.VK_QUEUE_FAMILY_IGNORED,
+                .sType = @as(c.VkStructureType, @intCast(c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER)),
+                .srcAccessMask = @as(c.VkAccessFlags, @intCast(c.VK_ACCESS_SHADER_WRITE_BIT)),
+                .dstAccessMask = @as(c.VkAccessFlags, @intCast(c.VK_ACCESS_SHADER_READ_BIT)),
+                .oldLayout = @as(c.VkImageLayout, @intCast(c.VK_IMAGE_LAYOUT_GENERAL)),
+                .newLayout = @as(c.VkImageLayout, @intCast(c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)),
+                .srcQueueFamilyIndex = @as(u32, @intCast(c.VK_QUEUE_FAMILY_IGNORED)),
+                .dstQueueFamilyIndex = @as(u32, @intCast(c.VK_QUEUE_FAMILY_IGNORED)),
                 .image = r.fsr_output.img,
-                .subresourceRange = .{ .aspectMask = c.VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1 },
+                .subresourceRange = .{ .aspectMask = @as(c.VkImageAspectFlags, @intCast(c.VK_IMAGE_ASPECT_COLOR_BIT)), .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1 },
             });
             d.CmdPipelineBarrier.?(cmd, c.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, null, 0, null, 1, &out_barrier);
             r.fsr_output_initialized = true;
@@ -935,22 +935,22 @@ pub const Renderer = struct {
         if (readback) |buf| {
             // COLOR_ATTACHMENT_OPTIMAL -> TRANSFER_SRC, copy, leave in TRANSFER_SRC.
             var barrier = std.mem.zeroInit(c.VkImageMemoryBarrier, .{
-                .sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                .sType = @as(c.VkStructureType, @intCast(c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER)),
                 .srcAccessMask = c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                 .dstAccessMask = c.VK_ACCESS_TRANSFER_READ_BIT,
                 .oldLayout = c.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                 .newLayout = c.VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                .srcQueueFamilyIndex = c.VK_QUEUE_FAMILY_IGNORED,
-                .dstQueueFamilyIndex = c.VK_QUEUE_FAMILY_IGNORED,
+                .srcQueueFamilyIndex = @as(u32, @intCast(c.VK_QUEUE_FAMILY_IGNORED)),
+                .dstQueueFamilyIndex = @as(u32, @intCast(c.VK_QUEUE_FAMILY_IGNORED)),
                 .image = tgt.image,
-                .subresourceRange = .{ .aspectMask = c.VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1 },
+                .subresourceRange = .{ .aspectMask = @as(c.VkImageAspectFlags, @intCast(c.VK_IMAGE_ASPECT_COLOR_BIT)), .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1 },
             });
             d.CmdPipelineBarrier.?(cmd, c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, c.VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, null, 0, null, 1, &barrier);
             const region = c.VkBufferImageCopy{
                 .bufferOffset = 0,
                 .bufferRowLength = 0,
                 .bufferImageHeight = 0,
-                .imageSubresource = .{ .aspectMask = c.VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = 0, .baseArrayLayer = 0, .layerCount = 1 },
+                .imageSubresource = .{ .aspectMask = @as(c.VkImageAspectFlags, @intCast(c.VK_IMAGE_ASPECT_COLOR_BIT)), .mipLevel = 0, .baseArrayLayer = 0, .layerCount = 1 },
                 .imageOffset = .{ .x = 0, .y = 0, .z = 0 },
                 .imageExtent = .{ .width = r.wide_w, .height = r.eye_h, .depth = 1 },
             };
