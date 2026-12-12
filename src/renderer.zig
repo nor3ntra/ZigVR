@@ -295,6 +295,15 @@ pub const Renderer = struct {
 
         // ---- pass 3: FXAA into the OpenXR swapchain target ----
         var fatt = attachment(target_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        const fdep = c.VkSubpassDependency{
+            .srcSubpass = c.VK_SUBPASS_EXTERNAL,
+            .dstSubpass = 0,
+            .srcStageMask = c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .dstStageMask = c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+            .srcAccessMask = 0,
+            .dstAccessMask = c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+            .dependencyFlags = 0,
+        };
         var frpci = std.mem.zeroInit(c.VkRenderPassCreateInfo, .{
             .sType = c.VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
             .attachmentCount = 1,
@@ -302,7 +311,7 @@ pub const Renderer = struct {
             .subpassCount = 1,
             .pSubpasses = &lsub,
             .dependencyCount = 1,
-            .pDependencies = &ldep,
+            .pDependencies = &fdep,
         });
         try vk.check(d.CreateRenderPass.?(r.ctx.device, &frpci, null, &r.fxaa_rp));
 
@@ -356,16 +365,22 @@ pub const Renderer = struct {
             .addressModeW = c.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
         });
         try vk.check(d.CreateSampler.?(dev, &sci, null, &r.sampler));
+        // FXAA samples the intermediate color with linear filtering for sub-pixel blends.
+        var fsci = sci;
+        fsci.magFilter = c.VK_FILTER_LINEAR;
+        fsci.minFilter = c.VK_FILTER_LINEAR;
+        try vk.check(d.CreateSampler.?(dev, &fsci, null, &r.fxaa_sampler));
 
-        var bindings = [4]c.VkDescriptorSetLayoutBinding{
+        var bindings = [5]c.VkDescriptorSetLayoutBinding{
             .{ .binding = 0, .descriptorType = c.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = 1, .stageFlags = c.VK_SHADER_STAGE_VERTEX_BIT | c.VK_SHADER_STAGE_FRAGMENT_BIT, .pImmutableSamplers = null },
             .{ .binding = 1, .descriptorType = c.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1, .stageFlags = c.VK_SHADER_STAGE_FRAGMENT_BIT, .pImmutableSamplers = null },
             .{ .binding = 2, .descriptorType = c.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1, .stageFlags = c.VK_SHADER_STAGE_FRAGMENT_BIT, .pImmutableSamplers = null },
             .{ .binding = 3, .descriptorType = c.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1, .stageFlags = c.VK_SHADER_STAGE_FRAGMENT_BIT, .pImmutableSamplers = null },
+            .{ .binding = 4, .descriptorType = c.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 1, .stageFlags = c.VK_SHADER_STAGE_FRAGMENT_BIT, .pImmutableSamplers = null },
         };
         var slci = std.mem.zeroInit(c.VkDescriptorSetLayoutCreateInfo, .{
             .sType = c.VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-            .bindingCount = 4,
+            .bindingCount = 5,
             .pBindings = &bindings,
         });
         try vk.check(d.CreateDescriptorSetLayout.?(dev, &slci, null, &r.set_layout));
@@ -382,7 +397,7 @@ pub const Renderer = struct {
 
         const pool_sizes = [2]c.VkDescriptorPoolSize{
             .{ .type = c.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .descriptorCount = frames_in_flight },
-            .{ .type = c.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 3 * frames_in_flight },
+            .{ .type = c.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .descriptorCount = 4 * frames_in_flight },
         };
         var dpci = std.mem.zeroInit(c.VkDescriptorPoolCreateInfo, .{
             .sType = c.VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
@@ -407,19 +422,20 @@ pub const Renderer = struct {
         r.ctx.ifns.GetPhysicalDeviceProperties.?(r.ctx.phys, &props);
         if (props.limits.minUniformBufferOffsetAlignment > ubo_stride) return error.Vulkan;
 
-        const infos = [3]c.VkDescriptorImageInfo{
+        const infos = [4]c.VkDescriptorImageInfo{
             .{ .sampler = r.sampler, .imageView = r.albedo.view, .imageLayout = c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
             .{ .sampler = r.sampler, .imageView = r.normal.view, .imageLayout = c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
             .{ .sampler = r.sampler, .imageView = r.depth.view, .imageLayout = c.VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL },
+            .{ .sampler = r.fxaa_sampler, .imageView = r.final_color.view, .imageLayout = c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
         };
         for (0..frames_in_flight) |f| {
             const binfo = c.VkDescriptorBufferInfo{ .buffer = r.ubo.buf, .offset = ubo_stride * f, .range = @sizeOf(gpu.FrameUbo) };
-            var writes: [4]c.VkWriteDescriptorSet = undefined;
+            var writes: [5]c.VkWriteDescriptorSet = undefined;
             writes[0] = std.mem.zeroInit(c.VkWriteDescriptorSet, .{ .sType = c.VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = r.sets[f], .dstBinding = 0, .descriptorCount = 1, .descriptorType = c.VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, .pBufferInfo = &binfo });
-            for (0..3) |i| {
+            for (0..4) |i| {
                 writes[1 + i] = std.mem.zeroInit(c.VkWriteDescriptorSet, .{ .sType = c.VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = r.sets[f], .dstBinding = @as(u32, @intCast(i)) + 1, .descriptorCount = 1, .descriptorType = c.VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &infos[i] });
             }
-            d.UpdateDescriptorSets.?(dev, 4, &writes, 0, null);
+            d.UpdateDescriptorSets.?(dev, 5, &writes, 0, null);
         }
     }
 
