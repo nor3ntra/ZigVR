@@ -40,7 +40,7 @@ pub const depth_format = c.VK_FORMAT_D32_SFLOAT;
 pub const target_format = c.VK_FORMAT_R8G8B8A8_SRGB;
 
 pub const max_targets = 8;
-const max_static = level_mod.Level.max_boxes + level_mod.Level.max_ramps;
+const max_static = level_mod.Level.max_boxes + level_mod.Level.max_ramps + 1;
 const ubo_stride: u64 = 512; // >= minUniformBufferOffsetAlignment on every GPU we care about (checked at init)
 
 pub const Pose = struct { pos: math.Vec3, rot: math.Quat };
@@ -535,6 +535,11 @@ pub const Renderer = struct {
             r.statics[n] = .{ .push = makePush(.{ rp.x, rp.y0, rp.z }, math.Quat.fromYaw(rp.yaw()), scale, rp.color, false), .mesh = wedge };
             n += 1;
         }
+        // A smooth, dense metallic-looking sphere in front of spawn for specular testing.
+        var specular = makePush(.{ 0, 0.85, -3.0 }, math.Quat.identity, .{ 0.85, 0.85, 0.85 }, .{ 0.72, 0.76, 0.82 }, false);
+        specular.params[2] = 0.9;
+        r.statics[n] = .{ .push = specular, .mesh = meshes.built.sphere };
+        n += 1;
         r.static_count = n;
     }
 
