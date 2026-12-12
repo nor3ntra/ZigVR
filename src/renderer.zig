@@ -151,7 +151,7 @@ pub const Renderer = struct {
     final_color: vk.Image = .{},
     motion: vk.Image = .{},
     fsr_output: vk.Image = .{},
-    fsr: FsrState = .{},
+    fsr: FsrState = std.mem.zeroes(FsrState),
     fsr_enabled: bool = false,
     fsr_phase_count: i32 = 0,
     fsr_jitter: [2]f32 = .{ 0, 0 },
@@ -223,12 +223,14 @@ pub const Renderer = struct {
     }
 
     fn updateFsrJitter(r: *Renderer) void {
-        if (!r.fsr_enabled) return;
+        if (comptime builtin.os.tag == .windows) {
+            if (!r.fsr_enabled) return;
         const index: i32 = @intCast((r.frame - 1) % @as(u32, @intCast(r.fsr_phase_count)));
         const rc = c.zigvrFsrGetJitterOffset(&r.fsr, index, r.fsr_phase_count, &r.fsr_jitter[0], &r.fsr_jitter[1]);
         if (rc != c.FFX_API_RETURN_OK) {
             r.fsr_jitter = .{ 0, 0 };
             std.log.warn("FSR jitter offset query failed (code {d})", .{rc});
+            }
         }
     }
 
@@ -957,6 +959,9 @@ pub const Renderer = struct {
         for (r.modules) |m| if (m != null) d.DestroyShaderModule.?(dev, m, null);
         vk.destroyBuffer(r.ctx, &r.geom);
         vk.destroyBuffer(r.ctx, &r.ubo);
+        if (comptime builtin.os.tag == .windows) {
+            if (r.fsr_enabled) c.zigvrFsrClose(&r.fsr);
+        }
         if (r.pool != null) d.DestroyDescriptorPool.?(dev, r.pool, null);
         if (r.pipe_layout != null) d.DestroyPipelineLayout.?(dev, r.pipe_layout, null);
         if (r.set_layout != null) d.DestroyDescriptorSetLayout.?(dev, r.set_layout, null);
