@@ -745,7 +745,8 @@ pub const Xr = struct {
             var dt: f32 = 1.0 / 72.0;
             if (last_time != 0) dt = std.math.clamp(@as(f32, @floatFromInt(fs.predictedDisplayTime - last_time)) * 1e-9, 0.001, 0.1);
             last_time = fs.predictedDisplayTime;
-            const scene = app.step(dt, &x.tracking);
+            var scene = app.step(dt, &x.tracking);
+            scene.frame_time_ms = dt * 1000.0;
 
             // ---- render ----
             var layer = std.mem.zeroInit(c.XrCompositionLayerProjection, .{
