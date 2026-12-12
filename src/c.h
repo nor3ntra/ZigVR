@@ -2,6 +2,13 @@
 // Vulkan is loaded dynamically (no import library), hence VK_NO_PROTOTYPES.
 #define VK_NO_PROTOTYPES 1
 #include <vulkan/vulkan_core.h>
+#if !defined(_WIN32)
+#define __declspec(x)
+#endif
+#include "../third_party/amd-fsr-sdk/Kits/FidelityFX/api/include/ffx_api.h"
+#include "../third_party/amd-fsr-sdk/Kits/FidelityFX/api/include/ffx_api_types.h"
+#include "../third_party/amd-fsr-sdk/Kits/FidelityFX/api/include/vk/ffx_api_vk.h"
+#include "../third_party/amd-fsr-sdk/Kits/FidelityFX/upscalers/include/ffx_upscale.h"
 #define XR_USE_GRAPHICS_API_VULKAN 1
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
