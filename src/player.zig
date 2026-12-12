@@ -157,6 +157,9 @@ pub const Player = struct {
     /// Can the cylinder stand at (x,z) given the current feet height? A surface that is more than
     /// `step_height` above the feet is a wall; anything lower is steppable / walk-off-able.
     fn canStand(p: *const Player, x: f32, z: f32, lvl: *const Level) bool {
+        // A steep ramp is a wall, but must not be represented as +inf floor height: the vertical
+        // update consumes supportHeight and would otherwise move the rig's Y coordinate to infinity.
+        if (lvl.overlapsUnwalkableRamp(x, z, p.cfg.radius)) return false;
         const h = lvl.supportHeight(x, z, p.cfg.radius);
         return h - p.pos[1] <= p.cfg.step_height + 1e-4;
     }
@@ -226,6 +229,9 @@ test "15 degree ramp is climbed, 50 degree ramp is a wall" {
     var q = Player.init(.{ 9, 0, -2 });
     try std.testing.expect(runMax(&q, 3.0, .{ 0, 1 }) < 0.05);
     try std.testing.expect(q.pos[2] > -4.0); // stopped at the foot of the steep ramp (z = -4 + radius)
+    try std.testing.expect(std.math.isFinite(q.pos[1]));
+    try std.testing.expectApproxEqAbs(@as(f32, 0), q.pos[1], 1e-6);
+    try std.testing.expect(q.grounded);
 }
 
 test "falls off the platform edge and lands" {
