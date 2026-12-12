@@ -1,5 +1,6 @@
 //! Fast Approximate Anti-Aliasing post-process. Runs once per eye after deferred lighting.
 //! Samples stay clamped to the current eye rectangle so stereo images never bleed across the seam.
+const std = @import("std");
 const gpu = std.spirv;
 const t = @import("gpu_types");
 const V2 = @Vector(2, f32);
