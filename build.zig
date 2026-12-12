@@ -27,7 +27,7 @@ pub fn build(b: *std.Build) void {
     });
     const gpu_types_spv = b.createModule(.{ .root_source_file = b.path("src/gpu_types.zig"), .target = spv_target, .optimize = .fast });
 
-    const shader_names = [_][]const u8{ "gbuffer.vert", "gbuffer.frag", "light.vert", "light.frag" };
+    const shader_names = [_][]const u8{ "gbuffer.vert", "gbuffer.frag", "light.vert", "light.frag", "fxaa.frag" };
     var shader_paths: [shader_names.len]std.Build.LazyPath = undefined;
     for (shader_names, 0..) |name, i| {
         const m = b.createModule(.{
