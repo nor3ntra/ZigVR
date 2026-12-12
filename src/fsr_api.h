@@ -98,4 +98,64 @@ static inline uint32_t zigvrFsrGetJitterOffset(
     q.pOutY = y;
     return fsr->functions.Query(fsr->context, &q.header);
 }
+
+static inline FfxApiResource zigvrFsrResource(
+    VkImage image, uint32_t format, uint32_t width, uint32_t height,
+    uint32_t usage, uint32_t state)
+{
+    FfxApiResource resource = {0};
+    resource.resource = (void*)image;
+    resource.state = state;
+    resource.description.type = FFX_API_RESOURCE_TYPE_TEXTURE2D;
+    resource.description.format = format;
+    resource.description.width = width;
+    resource.description.height = height;
+    resource.description.depth = 1;
+    resource.description.mipCount = 1;
+    resource.description.flags = FFX_API_RESOURCE_FLAGS_NONE;
+    resource.description.usage = usage;
+    return resource;
+}
+
+static inline uint32_t zigvrFsrDispatch(
+    ZigvrFsr* fsr, VkCommandBuffer commandBuffer,
+    VkImage color, VkImage depth, VkImage motion, VkImage output,
+    uint32_t width, uint32_t height, float jitterX, float jitterY,
+    float frameTimeMs, float verticalFov, uint32_t reset)
+{
+    if (!fsr || !fsr->context || !commandBuffer || !color || !depth || !motion || !output)
+        return FFX_API_RETURN_ERROR_PARAMETER;
+
+    struct ffxDispatchDescUpscale dispatch = {0};
+    dispatch.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
+    dispatch.commandList = (void*)commandBuffer;
+    dispatch.color = zigvrFsrResource(color, FFX_API_SURFACE_FORMAT_R8G8B8A8_SRGB,
+        width, height, FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_COMPUTE_READ);
+    dispatch.depth = zigvrFsrResource(depth, FFX_API_SURFACE_FORMAT_R32_FLOAT,
+        width, height, FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_COMPUTE_READ);
+    dispatch.motionVectors = zigvrFsrResource(motion, FFX_API_SURFACE_FORMAT_R16G16_FLOAT,
+        width, height, FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_COMPUTE_READ);
+    dispatch.output = zigvrFsrResource(output, FFX_API_SURFACE_FORMAT_R16G16B16A16_FLOAT,
+        width, height, FFX_API_RESOURCE_USAGE_UAV, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
+    dispatch.jitterOffset.x = jitterX;
+    dispatch.jitterOffset.y = jitterY;
+    dispatch.motionVectorScale.x = (float)width;
+    dispatch.motionVectorScale.y = (float)height;
+    dispatch.renderSize.width = width;
+    dispatch.renderSize.height = height;
+    dispatch.upscaleSize.width = width;
+    dispatch.upscaleSize.height = height;
+    dispatch.enableSharpening = false;
+    dispatch.sharpness = 0.0f;
+    dispatch.frameTimeDelta = frameTimeMs;
+    dispatch.preExposure = 1.0f;
+    dispatch.reset = reset != 0;
+    dispatch.cameraNear = 0.05f;
+    dispatch.cameraFar = 200.0f;
+    dispatch.cameraFovAngleVertical = verticalFov;
+    dispatch.viewSpaceToMetersFactor = 1.0f;
+    dispatch.flags = FFX_UPSCALE_FLAG_NON_LINEAR_COLOR_SRGB;
+    return fsr->functions.Dispatch(fsr->context, &dispatch.header);
+}
+
 #endif
