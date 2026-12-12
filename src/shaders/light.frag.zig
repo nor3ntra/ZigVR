@@ -27,6 +27,7 @@ const g_albedo = @extern(*addrspace(.constant) const Tex, .{ .name = "g_albedo",
 const g_normal = @extern(*addrspace(.constant) const Tex, .{ .name = "g_normal", .decoration = .{ .descriptor = .{ .set = 0, .binding = 2 } } });
 const g_depth = @extern(*addrspace(.constant) const Tex, .{ .name = "g_depth", .decoration = .{ .descriptor = .{ .set = 0, .binding = 3 } } });
 const out_color = @extern(*addrspace(.output) V4, .{ .name = "out_color", .decoration = .{ .location = 0 } });
+const out_motion = @extern(*addrspace(.output) V4, .{ .name = "out_motion", .decoration = .{ .location = 1 } });
 
 inline fn saturate(x: f32) f32 {
     return @min(@max(x, 0.0), 1.0);
@@ -69,6 +70,13 @@ export fn main() callconv(.{ .spirv_fragment = .{} }) void {
         ubo.inv_vp[base + 2] * @as(V4, @splat(clip[2])) +
         ubo.inv_vp[base + 3] * @as(V4, @splat(clip[3]));
     const wpos: V3 = .{ w4[0] / w4[3], w4[1] / w4[3], w4[2] / w4[3] };
+        const prev_clip = ubo.prev_vp[base] * @as(V4, @splat(wpos[0])) +
+            ubo.prev_vp[base + 1] * @as(V4, @splat(wpos[1])) +
+            ubo.prev_vp[base + 2] * @as(V4, @splat(wpos[2])) + ubo.prev_vp[base + 3];
+        const prev_ndc_x = prev_clip[0] / prev_clip[3];
+        const prev_ndc_y = prev_clip[1] / prev_clip[3];
+        // UV-space current-to-previous motion. X is halved because the two eyes share a wide image.
+        out_motion.* = .{ (prev_ndc_x - ndc_x) * 0.25, (prev_ndc_y - ndc_y) * 0.5, 0, 0 };
     const eye_pos: V3 = .{ ubo.eye_pos[eye][0], ubo.eye_pos[eye][1], ubo.eye_pos[eye][2] };
     const to_p = wpos - eye_pos;
     const dist = @sqrt(to_p[0] * to_p[0] + to_p[1] * to_p[1] + to_p[2] * to_p[2]);
@@ -79,6 +87,7 @@ export fn main() callconv(.{ .spirv_fragment = .{} }) void {
     var color: V3 = undefined;
     if (depth >= 1.0) {
         color = mix3(horizon, zenith, saturate(dir[1] * 1.5));
+        out_motion.* = .{ 0, 0, 0, 0 };
     } else {
         const a = gpu.imageSampleImplicitLod(g_albedo, uv);
         const nraw = gpu.imageSampleImplicitLod(g_normal, uv);
