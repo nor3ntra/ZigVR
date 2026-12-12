@@ -30,6 +30,7 @@ const gbuffer_vert = @embedFile("gbuffer.vert.spv");
 const gbuffer_frag = @embedFile("gbuffer.frag.spv");
 const light_vert = @embedFile("light.vert.spv");
 const light_frag = @embedFile("light.frag.spv");
+const fxaa_frag = @embedFile("fxaa.frag.spv");
 
 pub const frames_in_flight = 2;
 pub const albedo_format = c.VK_FORMAT_R8G8B8A8_SRGB;
@@ -143,10 +144,14 @@ pub const Renderer = struct {
     albedo: vk.Image = .{},
     normal: vk.Image = .{},
     depth: vk.Image = .{},
+    final_color: vk.Image = .{},
     gbuf_rp: c.VkRenderPass = null,
     light_rp: c.VkRenderPass = null,
+    fxaa_rp: c.VkRenderPass = null,
     gbuf_fb: c.VkFramebuffer = null,
+    light_fb: c.VkFramebuffer = null,
     sampler: c.VkSampler = null,
+    fxaa_sampler: c.VkSampler = null,
     set_layout: c.VkDescriptorSetLayout = null,
     pipe_layout: c.VkPipelineLayout = null,
     pool: c.VkDescriptorPool = null,
@@ -156,10 +161,11 @@ pub const Renderer = struct {
     index_offset: u64 = 0,
     gbuf_pipe: c.VkPipeline = null,
     light_pipe: c.VkPipeline = null,
+    fxaa_pipe: c.VkPipeline = null,
     cmd_pool: c.VkCommandPool = null,
     cmds: [frames_in_flight]c.VkCommandBuffer = .{ null, null },
     fences: [frames_in_flight]c.VkFence = .{ null, null },
-    modules: [4]c.VkShaderModule = .{ null, null, null, null },
+    modules: [5]c.VkShaderModule = .{ null, null, null, null, null },
 
     targets: [max_targets]Target = @splat(.{}),
     target_count: u32 = 0,
@@ -189,6 +195,7 @@ pub const Renderer = struct {
         r.albedo = try vk.createImage(ctx, r.wide_w, r.eye_h, albedo_format, color_sampled, c.VK_IMAGE_ASPECT_COLOR_BIT);
         r.normal = try vk.createImage(ctx, r.wide_w, r.eye_h, normal_format, color_sampled, c.VK_IMAGE_ASPECT_COLOR_BIT);
         r.depth = try vk.createImage(ctx, r.wide_w, r.eye_h, depth_format, c.VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_DEPTH_BIT);
+        r.final_color = try vk.createImage(ctx, r.wide_w, r.eye_h, target_format, c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_COLOR_BIT);
     }
 
     fn createRenderPasses(r: *Renderer) !void {
@@ -244,22 +251,36 @@ pub const Renderer = struct {
         });
         try vk.check(d.CreateRenderPass.?(r.ctx.device, &rpci, null, &r.gbuf_rp));
 
-        // ---- pass 2: lighting into the (OpenXR) target ----
-        var latt = attachment(target_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        // ---- pass 2: lighting into an intermediate sampled image ----
+        // The FXAA pass reads this image after lighting has finished.
+        var latt = attachment(target_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         const lref = c.VkAttachmentReference{ .attachment = 0, .layout = c.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
         var lsub = std.mem.zeroInit(c.VkSubpassDescription, .{
             .pipelineBindPoint = c.VK_PIPELINE_BIND_POINT_GRAPHICS,
             .colorAttachmentCount = 1,
             .pColorAttachments = &lref,
         });
-        const ldep = c.VkSubpassDependency{
-            .srcSubpass = c.VK_SUBPASS_EXTERNAL,
-            .dstSubpass = 0,
-            .srcStageMask = c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-            .dstStageMask = c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-            .srcAccessMask = 0,
-            .dstAccessMask = c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-            .dependencyFlags = 0,
+        const ldeps = [2]c.VkSubpassDependency{
+            // Do not overwrite the intermediate while the previous frame's FXAA pass samples it.
+            .{
+                .srcSubpass = c.VK_SUBPASS_EXTERNAL,
+                .dstSubpass = 0,
+                .srcStageMask = c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                .dstStageMask = c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                .srcAccessMask = c.VK_ACCESS_SHADER_READ_BIT | c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                .dstAccessMask = c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                .dependencyFlags = 0,
+            },
+            // Make this frame's lighting output visible to the following FXAA fragment shader.
+            .{
+                .srcSubpass = 0,
+                .dstSubpass = c.VK_SUBPASS_EXTERNAL,
+                .srcStageMask = c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                .dstStageMask = c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                .srcAccessMask = c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+                .dstAccessMask = c.VK_ACCESS_SHADER_READ_BIT,
+                .dependencyFlags = 0,
+            },
         };
         var lrpci = std.mem.zeroInit(c.VkRenderPassCreateInfo, .{
             .sType = c.VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
@@ -267,10 +288,23 @@ pub const Renderer = struct {
             .pAttachments = &latt,
             .subpassCount = 1,
             .pSubpasses = &lsub,
+            .dependencyCount = 2,
+            .pDependencies = &ldeps,
+        });
+        try vk.check(d.CreateRenderPass.?(r.ctx.device, &lrpci, null, &r.light_rp));
+
+        // ---- pass 3: FXAA into the OpenXR swapchain target ----
+        var fatt = attachment(target_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        var frpci = std.mem.zeroInit(c.VkRenderPassCreateInfo, .{
+            .sType = c.VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
+            .attachmentCount = 1,
+            .pAttachments = &fatt,
+            .subpassCount = 1,
+            .pSubpasses = &lsub,
             .dependencyCount = 1,
             .pDependencies = &ldep,
         });
-        try vk.check(d.CreateRenderPass.?(r.ctx.device, &lrpci, null, &r.light_rp));
+        try vk.check(d.CreateRenderPass.?(r.ctx.device, &frpci, null, &r.fxaa_rp));
 
         var views = [3]c.VkImageView{ r.albedo.view, r.normal.view, r.depth.view };
         var fci = std.mem.zeroInit(c.VkFramebufferCreateInfo, .{
@@ -283,7 +317,18 @@ pub const Renderer = struct {
             .layers = 1,
         });
         try vk.check(d.CreateFramebuffer.?(r.ctx.device, &fci, null, &r.gbuf_fb));
-    }
+
+        var light_view = r.final_color.view;
+        var lfci = std.mem.zeroInit(c.VkFramebufferCreateInfo, .{
+            .sType = c.VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
+            .renderPass = r.light_rp,
+            .attachmentCount = 1,
+            .pAttachments = &light_view,
+            .width = r.wide_w,
+            .height = r.eye_h,
+            .layers = 1,
+        });
+        try vk.check(d.CreateFramebuffer.?(r.ctx.device, &lfci, null, &r.light_fb));
 
     fn attachment(format: c.VkFormat, load: c.VkAttachmentLoadOp, store: c.VkAttachmentStoreOp, final: c.VkImageLayout) c.VkAttachmentDescription {
         return std.mem.zeroInit(c.VkAttachmentDescription, .{
