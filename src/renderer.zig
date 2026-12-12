@@ -879,7 +879,7 @@ pub const Renderer = struct {
             if (r.fsr_enabled) {
             var input_barrier = std.mem.zeroInit(c.VkImageMemoryBarrier, .{
                 .sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-                .srcAccessMask = if (r.fsr_output_initialized) c.VK_ACCESS_SHADER_READ_BIT else 0,
+                .srcAccessMask = if (r.fsr_output_initialized) @as(c.VkAccessFlags, @intCast(c.VK_ACCESS_SHADER_READ_BIT)) else @as(c.VkAccessFlags, 0),
                 .dstAccessMask = c.VK_ACCESS_SHADER_WRITE_BIT,
                 .oldLayout = if (r.fsr_output_initialized) c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL else c.VK_IMAGE_LAYOUT_UNDEFINED,
                 .newLayout = c.VK_IMAGE_LAYOUT_GENERAL,
