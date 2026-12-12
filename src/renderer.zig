@@ -19,6 +19,7 @@
 //!          buffer through a staging copy (meshes are ~1.3 KB so it does not matter yet),
 //!          hardware MSAA / temporal AA, fixed foveated rendering / variable rate shading.
 const std = @import("std");
+const builtin = @import("builtin");
 const vk = @import("vk.zig");
 const math = @import("math");
 const gpu = @import("gpu_types");
@@ -36,6 +37,9 @@ pub const frames_in_flight = 2;
 pub const albedo_format = c.VK_FORMAT_R8G8B8A8_SRGB;
 pub const normal_format = c.VK_FORMAT_A2B10G10R10_UNORM_PACK32;
 pub const depth_format = c.VK_FORMAT_D32_SFLOAT;
+pub const motion_format = c.VK_FORMAT_R16G16_SFLOAT;
+pub const fsr_output_format = c.VK_FORMAT_R16G16B16A16_SFLOAT;
+const FsrState = if (builtin.os.tag == .windows) c.ZigvrFsr else extern struct { unused: u8 };
 /// Color format of the final target (the OpenXR swapchain). Linear shader output is converted to
 /// sRGB by the hardware because this is an *_SRGB format.
 pub const target_format = c.VK_FORMAT_R8G8B8A8_SRGB;
@@ -145,6 +149,14 @@ pub const Renderer = struct {
     normal: vk.Image = .{},
     depth: vk.Image = .{},
     final_color: vk.Image = .{},
+    motion: vk.Image = .{},
+    fsr_output: vk.Image = .{},
+    fsr: FsrState = .{},
+    fsr_enabled: bool = false,
+    fsr_phase_count: i32 = 0,
+    fsr_jitter: [2]f32 = .{ 0, 0 },
+    previous_vp: [2]math.Mat4 = undefined,
+    has_previous_vp: bool = false,
     gbuf_rp: c.VkRenderPass = null,
     light_rp: c.VkRenderPass = null,
     fxaa_rp: c.VkRenderPass = null,
@@ -179,6 +191,7 @@ pub const Renderer = struct {
         var r: Renderer = .{ .ctx = ctx, .eye_w = eye_w, .eye_h = eye_h, .wide_w = eye_w * 2 };
         errdefer r.deinit();
         try r.createGbuffer();
+        r.initFsr();
         try r.createRenderPasses();
         try r.createDescriptors();
         try r.createPipelines();
@@ -186,6 +199,36 @@ pub const Renderer = struct {
         try r.createFrameObjects();
         r.buildStaticDraws();
         return r;
+    }
+
+
+    fn initFsr(r: *Renderer) void {
+        if (comptime builtin.os.tag == .windows) {
+            const rc = c.zigvrFsrOpenFromExe(&r.fsr, r.ctx.device, r.ctx.phys, r.ctx.ifns.GetDeviceProcAddr, r.wide_w, r.eye_h);
+            if (rc == c.FFX_API_RETURN_OK) {
+                r.fsr_enabled = true;
+                const qrc = c.zigvrFsrGetJitterPhaseCount(&r.fsr, r.wide_w, r.wide_w, &r.fsr_phase_count);
+                if (qrc != c.FFX_API_RETURN_OK or r.fsr_phase_count <= 0) {
+                    std.log.warn("FSR jitter query failed (code {d}); temporal AA disabled", .{qrc});
+                    c.zigvrFsrClose(&r.fsr);
+                    r.fsr_enabled = false;
+                } else {
+                    std.log.info("AMD FSR upscaler context ready ({d}x{d}, Native AA)", .{ r.wide_w, r.eye_h });
+                }
+            } else {
+                std.log.warn("AMD FSR runtime unavailable (code {d}); using FXAA fallback", .{rc});
+            }
+        }
+    }
+
+    fn updateFsrJitter(r: *Renderer) void {
+        if (!r.fsr_enabled) return;
+        const index: i32 = @intCast((r.frame - 1) % @as(u32, @intCast(r.fsr_phase_count)));
+        const rc = c.zigvrFsrGetJitterOffset(&r.fsr, index, r.fsr_phase_count, &r.fsr_jitter[0], &r.fsr_jitter[1]);
+        if (rc != c.FFX_API_RETURN_OK) {
+            r.fsr_jitter = .{ 0, 0 };
+            std.log.warn("FSR jitter offset query failed (code {d})", .{rc});
+        }
     }
 
     // ---------------------------------------------------------------------------------------
@@ -196,6 +239,8 @@ pub const Renderer = struct {
         r.normal = try vk.createImage(ctx, r.wide_w, r.eye_h, normal_format, color_sampled, c.VK_IMAGE_ASPECT_COLOR_BIT);
         r.depth = try vk.createImage(ctx, r.wide_w, r.eye_h, depth_format, c.VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_DEPTH_BIT);
         r.final_color = try vk.createImage(ctx, r.wide_w, r.eye_h, target_format, c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_COLOR_BIT);
+        r.motion = try vk.createImage(ctx, r.wide_w, r.eye_h, motion_format, c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_COLOR_BIT);
+        r.fsr_output = try vk.createImage(ctx, r.wide_w, r.eye_h, fsr_output_format, c.VK_IMAGE_USAGE_STORAGE_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_COLOR_BIT);
     }
 
     fn createRenderPasses(r: *Renderer) !void {
@@ -253,12 +298,18 @@ pub const Renderer = struct {
 
         // ---- pass 2: lighting into an intermediate sampled image ----
         // The FXAA pass reads this image after lighting has finished.
-        var latt = attachment(target_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        const lref = c.VkAttachmentReference{ .attachment = 0, .layout = c.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
+        var latt = [2]c.VkAttachmentDescription{
+            attachment(target_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
+            attachment(motion_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
+        };
+        const lrefs = [2]c.VkAttachmentReference{
+            .{ .attachment = 0, .layout = c.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL },
+            .{ .attachment = 1, .layout = c.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL },
+        };
         var lsub = std.mem.zeroInit(c.VkSubpassDescription, .{
             .pipelineBindPoint = c.VK_PIPELINE_BIND_POINT_GRAPHICS,
-            .colorAttachmentCount = 1,
-            .pColorAttachments = &lref,
+            .colorAttachmentCount = 2,
+            .pColorAttachments = &lrefs,
         });
         const ldeps = [2]c.VkSubpassDependency{
             // Do not overwrite the intermediate while the previous frame's FXAA pass samples it.
@@ -284,7 +335,7 @@ pub const Renderer = struct {
         };
         var lrpci = std.mem.zeroInit(c.VkRenderPassCreateInfo, .{
             .sType = c.VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
-            .attachmentCount = 1,
+            .attachmentCount = 2,
             .pAttachments = &latt,
             .subpassCount = 1,
             .pSubpasses = &lsub,
@@ -327,12 +378,12 @@ pub const Renderer = struct {
         });
         try vk.check(d.CreateFramebuffer.?(r.ctx.device, &fci, null, &r.gbuf_fb));
 
-        var light_view = r.final_color.view;
+        var light_views = [2]c.VkImageView{ r.final_color.view, r.motion.view };
         var lfci = std.mem.zeroInit(c.VkFramebufferCreateInfo, .{
             .sType = c.VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
             .renderPass = r.light_rp,
-            .attachmentCount = 1,
-            .pAttachments = &light_view,
+            .attachmentCount = 2,
+            .pAttachments = &light_views,
             .width = r.wide_w,
             .height = r.eye_h,
             .layers = 1,
@@ -423,11 +474,12 @@ pub const Renderer = struct {
         r.ctx.ifns.GetPhysicalDeviceProperties.?(r.ctx.phys, &props);
         if (props.limits.minUniformBufferOffsetAlignment > ubo_stride) return error.Vulkan;
 
+        const post_view = if (r.fsr_enabled) r.fsr_output.view else r.final_color.view;
         const infos = [4]c.VkDescriptorImageInfo{
             .{ .sampler = r.sampler, .imageView = r.albedo.view, .imageLayout = c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
             .{ .sampler = r.sampler, .imageView = r.normal.view, .imageLayout = c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
             .{ .sampler = r.sampler, .imageView = r.depth.view, .imageLayout = c.VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL },
-            .{ .sampler = r.fxaa_sampler, .imageView = r.final_color.view, .imageLayout = c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+            .{ .sampler = r.fxaa_sampler, .imageView = post_view, .imageLayout = c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
         };
         for (0..frames_in_flight) |f| {
             const binfo = c.VkDescriptorBufferInfo{ .buffer = r.ubo.buf, .offset = ubo_stride * f, .range = @sizeOf(gpu.FrameUbo) };
@@ -541,7 +593,7 @@ pub const Renderer = struct {
                 .pViewportState = &vp,
                 .pRasterizationState = &rs_fs,
                 .pMultisampleState = &ms,
-                .pColorBlendState = &cb1,
+                .pColorBlendState = &cb2,
                 .pDynamicState = &dyn,
                 .layout = r.pipe_layout,
                 .renderPass = r.light_rp,
@@ -669,6 +721,19 @@ pub const Renderer = struct {
         const w: f32 = @floatFromInt(r.wide_w);
         const h: f32 = @floatFromInt(r.eye_h);
         u.screen = .{ w, h, 1.0 / w, 1.0 / h };
+        for (0..2) |e| {
+            const base = e * 4;
+            const prev = if (r.has_previous_vp) r.previous_vp[e] else blk: {
+                var current: math.Mat4 = undefined;
+                inline for (0..4) |k| current.c[k] = u.vp[base + k];
+                break :blk current;
+            };
+            inline for (0..4) |k| u.prev_vp[base + k] = prev.c[k];
+            var current: math.Mat4 = undefined;
+            inline for (0..4) |k| current.c[k] = u.vp[base + k];
+            r.previous_vp[e] = current;
+        }
+        r.has_previous_vp = true;
         const dst: *gpu.FrameUbo = @ptrCast(@alignCast(r.ubo.ptr.? + ubo_stride * slot));
         dst.* = u;
     }
@@ -699,6 +764,7 @@ pub const Renderer = struct {
 
         try vk.check(d.WaitForFences.?(dev, 1, &r.fences[slot], c.VK_TRUE, std.math.maxInt(u64)));
         try vk.check(d.ResetFences.?(dev, 1, &r.fences[slot]));
+        r.updateFsrJitter();
         r.writeFrameUbo(slot, scene);
 
         const cmd = r.cmds[slot];
@@ -774,7 +840,29 @@ pub const Renderer = struct {
         }
         d.CmdEndRenderPass.?(cmd);
 
-        // ---------------- pass 3: FXAA ----------------
+        // ---------------- pass 2.5: AMD FSR temporal Native AA ----------------
+        if (r.fsr_enabled) {
+            const eye_fov = scene.eyes[0].fov[2] - scene.eyes[0].fov[3];
+            const dispatch_result = c.zigvrFsrDispatch(&r.fsr, cmd, r.final_color.img, r.depth.img, r.motion.img, r.fsr_output.img, r.wide_w, r.eye_h, r.fsr_jitter[0], r.fsr_jitter[1], 1000.0 / 72.0, eye_fov, if (r.frame <= 1) 1 else 0);
+            if (dispatch_result != c.FFX_API_RETURN_OK) {
+                std.log.err("FSR dispatch failed (code {d})", .{dispatch_result});
+                return error.FsrDispatch;
+            }
+            var out_barrier = std.mem.zeroInit(c.VkImageMemoryBarrier, .{
+                .sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                .srcAccessMask = c.VK_ACCESS_SHADER_WRITE_BIT,
+                .dstAccessMask = c.VK_ACCESS_SHADER_READ_BIT,
+                .oldLayout = c.VK_IMAGE_LAYOUT_GENERAL,
+                .newLayout = c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                .srcQueueFamilyIndex = c.VK_QUEUE_FAMILY_IGNORED,
+                .dstQueueFamilyIndex = c.VK_QUEUE_FAMILY_IGNORED,
+                .image = r.fsr_output.img,
+                .subresourceRange = .{ .aspectMask = c.VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1 },
+            });
+            d.CmdPipelineBarrier.?(cmd, c.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, null, 0, null, 1, &out_barrier);
+        }
+
+        // ---------------- pass 3: FXAA / final copy ----------------
         var frpbi = std.mem.zeroInit(c.VkRenderPassBeginInfo, .{
             .sType = c.VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
             .renderPass = r.fxaa_rp,
@@ -787,7 +875,7 @@ pub const Renderer = struct {
         for (0..2) |eye| {
             const e: u32 = @intCast(eye);
             r.setEyeViewport(cmd, e);
-            var fp: gpu.LightPush = .{ .params = .{ @floatFromInt(e), 0, 0, 0 } };
+            var fp: gpu.LightPush = .{ .params = .{ @floatFromInt(e), if (r.fsr_enabled) 1 else 0, 0, 0 } };
             d.CmdPushConstants.?(cmd, r.pipe_layout, c.VK_SHADER_STAGE_VERTEX_BIT | c.VK_SHADER_STAGE_FRAGMENT_BIT, 0, @sizeOf(gpu.LightPush), &fp);
             d.CmdDraw.?(cmd, 3, 1, 0, 0);
         }
@@ -838,6 +926,9 @@ pub const Renderer = struct {
         }
         for (r.fences) |f| if (f != null) d.DestroyFence.?(dev, f, null);
         if (r.cmd_pool != null) d.DestroyCommandPool.?(dev, r.cmd_pool, null);
+        if (r.fsr_enabled) {
+            if (comptime builtin.os.tag == .windows) c.zigvrFsrClose(&r.fsr);
+        }
         if (r.gbuf_pipe != null) d.DestroyPipeline.?(dev, r.gbuf_pipe, null);
         if (r.light_pipe != null) d.DestroyPipeline.?(dev, r.light_pipe, null);
         if (r.fxaa_pipe != null) d.DestroyPipeline.?(dev, r.fxaa_pipe, null);
@@ -858,5 +949,7 @@ pub const Renderer = struct {
         vk.destroyImage(r.ctx, &r.normal);
         vk.destroyImage(r.ctx, &r.depth);
         vk.destroyImage(r.ctx, &r.final_color);
+        vk.destroyImage(r.ctx, &r.motion);
+        vk.destroyImage(r.ctx, &r.fsr_output);
     }
 };
