@@ -38,6 +38,7 @@ pub const albedo_format = c.VK_FORMAT_R8G8B8A8_SRGB;
 pub const normal_format = c.VK_FORMAT_A2B10G10R10_UNORM_PACK32;
 pub const depth_format = c.VK_FORMAT_D32_SFLOAT;
 pub const motion_format = c.VK_FORMAT_R16G16_SFLOAT;
+pub const reactive_format = c.VK_FORMAT_R8_UNORM;
 pub const fsr_output_format = c.VK_FORMAT_R16G16B16A16_SFLOAT;
 const FsrState = if (builtin.os.tag == .windows) c.ZigvrFsr else struct { unused: u8 = 0 };
 /// Color format of the final target (the OpenXR swapchain). Linear shader output is converted to
@@ -151,6 +152,7 @@ pub const Renderer = struct {
     depth: vk.Image = .{},
     final_color: vk.Image = .{},
     motion: vk.Image = .{},
+    reactive: vk.Image = .{},
     fsr_output: vk.Image = .{},
     fsr: FsrState = std.mem.zeroes(FsrState),
     fsr_enabled: bool = false,
@@ -253,6 +255,7 @@ pub const Renderer = struct {
         r.depth = try vk.createImage(ctx, r.wide_w, r.eye_h, depth_format, c.VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_DEPTH_BIT);
         r.final_color = try vk.createImage(ctx, r.wide_w, r.eye_h, target_format, c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_COLOR_BIT);
         r.motion = try vk.createImage(ctx, r.wide_w, r.eye_h, motion_format, c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_COLOR_BIT);
+        r.reactive = try vk.createImage(ctx, r.wide_w, r.eye_h, reactive_format, c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_COLOR_BIT);
         r.fsr_output = try vk.createImage(ctx, r.wide_w, r.eye_h, fsr_output_format, c.VK_IMAGE_USAGE_STORAGE_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_COLOR_BIT);
     }
 
@@ -314,14 +317,16 @@ pub const Renderer = struct {
         var latt = [2]c.VkAttachmentDescription{
             attachment(target_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
             attachment(motion_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
+            attachment(reactive_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
         };
-        const lrefs = [2]c.VkAttachmentReference{
+        const lrefs = [3]c.VkAttachmentReference{
             .{ .attachment = 0, .layout = c.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL },
             .{ .attachment = 1, .layout = c.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL },
+            .{ .attachment = 2, .layout = c.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL },
         };
         var lsub = std.mem.zeroInit(c.VkSubpassDescription, .{
             .pipelineBindPoint = c.VK_PIPELINE_BIND_POINT_GRAPHICS,
-            .colorAttachmentCount = 2,
+            .colorAttachmentCount = 3,
             .pColorAttachments = &lrefs,
         });
         const ldeps = [2]c.VkSubpassDependency{
@@ -348,7 +353,7 @@ pub const Renderer = struct {
         };
         var lrpci = std.mem.zeroInit(c.VkRenderPassCreateInfo, .{
             .sType = c.VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
-            .attachmentCount = 2,
+            .attachmentCount = 3,
             .pAttachments = &latt,
             .subpassCount = 1,
             .pSubpasses = &lsub,
@@ -391,11 +396,11 @@ pub const Renderer = struct {
         });
         try vk.check(d.CreateFramebuffer.?(r.ctx.device, &fci, null, &r.gbuf_fb));
 
-        var light_views = [2]c.VkImageView{ r.final_color.view, r.motion.view };
+        var light_views = [3]c.VkImageView{ r.final_color.view, r.motion.view, r.reactive.view };
         var lfci = std.mem.zeroInit(c.VkFramebufferCreateInfo, .{
             .sType = c.VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
             .renderPass = r.light_rp,
-            .attachmentCount = 2,
+            .attachmentCount = 3,
             .pAttachments = &light_views,
             .width = r.wide_w,
             .height = r.eye_h,
@@ -559,12 +564,14 @@ pub const Renderer = struct {
             .depthCompareOp = c.VK_COMPARE_OP_LESS,
         });
         const rgba = c.VK_COLOR_COMPONENT_R_BIT | c.VK_COLOR_COMPONENT_G_BIT | c.VK_COLOR_COMPONENT_B_BIT | c.VK_COLOR_COMPONENT_A_BIT;
-        const blend_att = [2]c.VkPipelineColorBlendAttachmentState{
+        const blend_att = [3]c.VkPipelineColorBlendAttachmentState{
+            std.mem.zeroInit(c.VkPipelineColorBlendAttachmentState, .{ .colorWriteMask = rgba }),
             std.mem.zeroInit(c.VkPipelineColorBlendAttachmentState, .{ .colorWriteMask = rgba }),
             std.mem.zeroInit(c.VkPipelineColorBlendAttachmentState, .{ .colorWriteMask = rgba }),
         };
         var cb2 = std.mem.zeroInit(c.VkPipelineColorBlendStateCreateInfo, .{ .sType = c.VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 2, .pAttachments = &blend_att });
         var cb1 = std.mem.zeroInit(c.VkPipelineColorBlendStateCreateInfo, .{ .sType = c.VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 1, .pAttachments = &blend_att });
+        var cb3 = std.mem.zeroInit(c.VkPipelineColorBlendStateCreateInfo, .{ .sType = c.VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .attachmentCount = 3, .pAttachments = &blend_att });
         const dyn_states = [2]c.VkDynamicState{ c.VK_DYNAMIC_STATE_VIEWPORT, c.VK_DYNAMIC_STATE_SCISSOR };
         var dyn = std.mem.zeroInit(c.VkPipelineDynamicStateCreateInfo, .{ .sType = c.VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = 2, .pDynamicStates = &dyn_states });
 
@@ -606,7 +613,7 @@ pub const Renderer = struct {
                 .pViewportState = &vp,
                 .pRasterizationState = &rs_fs,
                 .pMultisampleState = &ms,
-                .pColorBlendState = &cb2,
+                .pColorBlendState = &cb3,
                 .pDynamicState = &dyn,
                 .layout = r.pipe_layout,
                 .renderPass = r.light_rp,
@@ -821,7 +828,9 @@ pub const Renderer = struct {
                 // The block sits slightly in front of the grip point, along the hand's forward (-Z).
                 const centre = p.pos + p.rot.rotate(.{ 0, 0, -hand_size[2] * 0.35 });
                 const col = hand_colors[i];
-                hand_draws[hand_n] = .{ .push = makePush(centre, p.rot, hand_size, .{ col[0], col[1], col[2] }, false), .mesh = meshes.built.cube };
+                var hand_push = makePush(centre, p.rot, hand_size, .{ col[0], col[1], col[2] }, false);
+                hand_push.params[3] = 1.0; // moving hands use the FSR reactive mask instead of stale static motion
+                hand_draws[hand_n] = .{ .push = hand_push, .mesh = meshes.built.cube };
                 hand_n += 1;
             }
         }
@@ -876,7 +885,7 @@ pub const Renderer = struct {
                 if (r.fsr_output_initialized) c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT else c.VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                 c.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, null, 0, null, 1, &input_barrier);
             const eye_fov = scene.eyes[0].fov[2] - scene.eyes[0].fov[3];
-            const dispatch_result = c.zigvrFsrDispatch(&r.fsr, cmd, r.final_color.img, r.depth.img, r.motion.img, r.fsr_output.img, r.wide_w, r.eye_h, r.fsr_jitter[0], r.fsr_jitter[1], scene.frame_time_ms, eye_fov, if (r.frame <= 1) 1 else 0);
+            const dispatch_result = c.zigvrFsrDispatch(&r.fsr, cmd, r.final_color.img, r.depth.img, r.motion.img, r.reactive.img, r.fsr_output.img, r.wide_w, r.eye_h, r.fsr_jitter[0], r.fsr_jitter[1], scene.frame_time_ms, eye_fov, if (r.frame <= 1) 1 else 0);
             if (dispatch_result != c.FFX_API_RETURN_OK) {
                 std.log.err("FSR dispatch failed (code {d})", .{dispatch_result});
                 return error.FsrDispatch;
@@ -984,6 +993,7 @@ pub const Renderer = struct {
         vk.destroyImage(r.ctx, &r.depth);
         vk.destroyImage(r.ctx, &r.final_color);
         vk.destroyImage(r.ctx, &r.motion);
+        vk.destroyImage(r.ctx, &r.reactive);
         vk.destroyImage(r.ctx, &r.fsr_output);
     }
 };
