@@ -194,7 +194,7 @@ static inline uint32_t zigvrFsrDispatch(
     dispatch.cameraFovAngleVertical = verticalFov;
     dispatch.viewSpaceToMetersFactor = 1.0f;
     dispatch.flags = FFX_UPSCALE_FLAG_NON_LINEAR_COLOR_SRGB;
-    return fsr->functions.Dispatch(fsr->context, &dispatch.header);
+    return fsr->functions.Dispatch(&fsr->context, &dispatch.header);
 }
 
 #endif
