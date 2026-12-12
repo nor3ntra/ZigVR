@@ -47,10 +47,15 @@ static inline uint32_t zigvrFsrOpen(
     backend.deviceContext.vkPhysicalDevice = physicalDevice;
     backend.deviceContext.vkDeviceProcAddr = getDeviceProcAddr;
 
+    struct ffxCreateContextDescUpscaleVersion upscaleVersion = {0};
+    upscaleVersion.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE_VERSION;
+    upscaleVersion.header.pNext = &backend.header;
+    upscaleVersion.version = FFX_UPSCALER_VERSION;
+
     struct ffxCreateContextDescUpscale upscale = {0};
     upscale.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
-    upscale.header.pNext = &backend.header;
-    upscale.flags = FFX_UPSCALE_ENABLE_DEBUG_CHECKING | FFX_UPSCALE_ENABLE_NON_LINEAR_COLORSPACE | FFX_UPSCALE_ENABLE_MOTION_VECTORS_JITTER_CANCELLATION;
+    upscale.header.pNext = &upscaleVersion.header;
+    upscale.flags = FFX_UPSCALE_ENABLE_DEBUG_CHECKING | FFX_UPSCALE_ENABLE_NON_LINEAR_COLORSPACE | FFX_UPSCALE_ENABLE_MOTION_VECTORS_JITTER_CANCELLATION | FFX_UPSCALE_ENABLE_AUTO_EXPOSURE;
     upscale.maxRenderSize.width = width;
     upscale.maxRenderSize.height = height;
     upscale.maxUpscaleSize.width = width;
