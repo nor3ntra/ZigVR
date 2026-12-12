@@ -47,7 +47,7 @@ Monado's own OpenXR validation found a real bug in my code (action subaction pat
 * `math.zig`: Vec/Quat/Mat4. **Column-major, right-handed, -Z forward, Vulkan depth 0..1, clip-space Y down.**
   `projectionFov` takes OpenXR half-angles and already includes the Vulkan Y flip.
 * `level.zig`: the test level, built at comptime into fixed arrays. Single source of truth for rendering AND
-  collision (`supportHeight(x,z,radius)` = highest surface under the player cylinder; steep ramps return +inf = wall).
+  collision (`supportHeight(x,z,radius)` = highest walkable surface under the player cylinder; steep ramps are horizontal blockers queried separately with `overlapsUnwalkableRamp`).
 * `player.zig`: locomotion. Pure Zig, no GPU/XR. The rig (tracking-space origin) moves; world = rig_pos + Ry(yaw)*stage_pose.
   Collision body = head XZ. Step-up is rate-limited (`climb_speed`) so stairs do not "pop". See tests at the bottom.
 * `app.zig`: `Tracking` (stage-space eyes/fov/hands/sticks) -> `App.step` -> `renderer.Scene` (world space).
