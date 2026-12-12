@@ -138,11 +138,11 @@ static inline uint32_t zigvrFsrGetJitterOffset(
     return fsr->functions.Query(fsr->context, &q.header);
 }
 
-static inline FfxApiResource zigvrFsrResource(
+static inline struct FfxApiResource zigvrFsrResource(
     VkImage image, uint32_t format, uint32_t width, uint32_t height,
     uint32_t usage, uint32_t state)
 {
-    FfxApiResource resource = {0};
+    struct FfxApiResource resource = {0};
     resource.resource = (void*)image;
     resource.state = state;
     resource.description.type = FFX_API_RESOURCE_TYPE_TEXTURE2D;
