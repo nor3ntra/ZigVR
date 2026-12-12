@@ -840,6 +840,7 @@ pub const Renderer = struct {
         if (r.cmd_pool != null) d.DestroyCommandPool.?(dev, r.cmd_pool, null);
         if (r.gbuf_pipe != null) d.DestroyPipeline.?(dev, r.gbuf_pipe, null);
         if (r.light_pipe != null) d.DestroyPipeline.?(dev, r.light_pipe, null);
+        if (r.fxaa_pipe != null) d.DestroyPipeline.?(dev, r.fxaa_pipe, null);
         for (r.modules) |m| if (m != null) d.DestroyShaderModule.?(dev, m, null);
         vk.destroyBuffer(r.ctx, &r.geom);
         vk.destroyBuffer(r.ctx, &r.ubo);
@@ -847,11 +848,15 @@ pub const Renderer = struct {
         if (r.pipe_layout != null) d.DestroyPipelineLayout.?(dev, r.pipe_layout, null);
         if (r.set_layout != null) d.DestroyDescriptorSetLayout.?(dev, r.set_layout, null);
         if (r.sampler != null) d.DestroySampler.?(dev, r.sampler, null);
+        if (r.fxaa_sampler != null) d.DestroySampler.?(dev, r.fxaa_sampler, null);
         if (r.gbuf_fb != null) d.DestroyFramebuffer.?(dev, r.gbuf_fb, null);
+        if (r.light_fb != null) d.DestroyFramebuffer.?(dev, r.light_fb, null);
         if (r.gbuf_rp != null) d.DestroyRenderPass.?(dev, r.gbuf_rp, null);
         if (r.light_rp != null) d.DestroyRenderPass.?(dev, r.light_rp, null);
+        if (r.fxaa_rp != null) d.DestroyRenderPass.?(dev, r.fxaa_rp, null);
         vk.destroyImage(r.ctx, &r.albedo);
         vk.destroyImage(r.ctx, &r.normal);
         vk.destroyImage(r.ctx, &r.depth);
+        vk.destroyImage(r.ctx, &r.final_color);
     }
 };
