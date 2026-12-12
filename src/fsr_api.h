@@ -9,6 +9,7 @@
 
 #if defined(_WIN32) || defined(_WINDOWS)
 #include <windows.h>
+#include <string.h>
 
 typedef struct ZigvrFsr {
     HMODULE module;
@@ -28,7 +29,7 @@ static inline uint32_t zigvrFsrOpen(
     if (!fsr || !loaderPath || !device || !physicalDevice || !getDeviceProcAddr || !width || !height)
         return FFX_API_RETURN_ERROR_PARAMETER;
     ZeroMemory(fsr, sizeof(*fsr));
-    fsr->module = LoadLibraryA(loaderPath);
+    fsr->module = LoadLibraryExA(loaderPath, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (!fsr->module)
         return (uint32_t)GetLastError();
     ffxLoadFunctions(&fsr->functions, fsr->module);
@@ -61,6 +62,25 @@ static inline uint32_t zigvrFsrOpen(
         ZeroMemory(fsr, sizeof(*fsr));
     }
     return result;
+}
+
+
+static inline uint32_t zigvrFsrOpenFromExe(
+    ZigvrFsr* fsr, VkDevice device, VkPhysicalDevice physicalDevice,
+    PFN_vkGetDeviceProcAddr getDeviceProcAddr, uint32_t width, uint32_t height)
+{
+    char path[MAX_PATH + 1] = {0};
+    DWORD n = GetModuleFileNameA(NULL, path, MAX_PATH);
+    if (!n || n >= MAX_PATH) return FFX_API_RETURN_ERROR;
+    char* slash = strrchr(path, '\\\\');
+    char* forward = strrchr(path, '/');
+    if (!slash || (forward && forward > slash)) slash = forward;
+    if (!slash) return FFX_API_RETURN_ERROR;
+    slash[1] = 0;
+    if (strlen(path) + sizeof("amd-fsr-sdk\\\\amd_fidelityfx_loader_vk.dll") > MAX_PATH)
+        return FFX_API_RETURN_ERROR;
+    strcat(path, "amd-fsr-sdk\\\\amd_fidelityfx_loader_vk.dll");
+    return zigvrFsrOpen(fsr, path, device, physicalDevice, getDeviceProcAddr, width, height);
 }
 
 static inline void zigvrFsrClose(ZigvrFsr* fsr) {
