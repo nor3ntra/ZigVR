@@ -6,7 +6,46 @@ const std = @import("std");
 const headless = @import("headless.zig");
 const xr = @import("xr.zig");
 
+const c = @import("c");
+
+/// Log to stderr AND to `zigvr.log` (next to wherever the exe was started), so that a double-clicked
+/// exe on Windows leaves a record even though its console window closes.
+pub const std_options: std.Options = .{ .logFn = logFn };
+
+fn logFn(comptime level: std.log.Level, comptime scope: @EnumLiteral(), comptime format: []const u8, args: anytype) void {
+    _ = scope;
+    var buf: [2048]u8 = undefined;
+    const line = std.fmt.bufPrint(&buf, @tagName(level) ++ ": " ++ format ++ "\n", args) catch return;
+    std.debug.print("{s}", .{line});
+    if (c.fopen("zigvr.log", "ab")) |f| {
+        _ = c.fwrite(line.ptr, 1, line.len, f);
+        _ = c.fclose(f);
+    }
+}
+
+/// Wraps the real main: on failure prints a plain-English hint and waits for Enter so the window
+/// stays readable when the exe was started by double-click.
 pub fn main(init: std.process.Init) !u8 {
+    std.log.info("ZigVR starting (log also written to zigvr.log)", .{});
+    const code = realMain(init) catch |e| {
+        std.log.err("ZigVR stopped: {s}", .{@errorName(e)});
+        std.log.err("Checklist: 1) Virtual Desktop Streamer running and the headset connected to it", .{});
+        std.log.err("           2) Virtual Desktop settings -> General -> 'OpenXR Runtime' set to Virtual Desktop", .{});
+        std.log.err("           3) the GPU driver supports Vulkan 1.2", .{});
+        pause();
+        return 1;
+    };
+    if (code != 0) pause();
+    return code;
+}
+
+fn pause() void {
+    if (@import("builtin").os.tag != .windows) return;
+    std.debug.print("\nPress Enter to close...\n", .{});
+    _ = c.getchar();
+}
+
+fn realMain(init: std.process.Init) !u8 {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     var ho: headless.Options = .{};
     var is_headless = false;

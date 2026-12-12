@@ -219,13 +219,17 @@ fn getEntryPoint(use_loader: bool) XrError!c.PFN_xrGetInstanceProcAddr {
         return error.RuntimeLoadFailed;
     }
     var mbuf: [1024]u8 = undefined;
-    const manifest = findRuntimeManifest(&mbuf) orelse {
+    const manifest0 = findRuntimeManifest(&mbuf) orelse {
         std.log.err("no active OpenXR runtime found (set XR_RUNTIME_JSON, or install/activate VDXR in Virtual Desktop)", .{});
         return error.NoRuntime;
     };
+    // Resolve symlinks (Linux: /etc/xdg/openxr/1/active_runtime.json -> /usr/share/...) so a relative
+    // library_path is resolved against the REAL manifest directory.
+    var real: [4096]u8 = undefined;
+    const manifest = if (!vk.is_windows and c.realpath(manifest0.ptr, &real) != null) std.mem.sliceTo(&real, 0) else manifest0;
     std.log.info("OpenXR runtime manifest: {s}", .{manifest});
     var lbuf: [2048]u8 = undefined;
-    const libpath = runtimeLibraryPath(manifest, &lbuf) orelse {
+    const libpath = runtimeLibraryPath(@ptrCast(manifest), &lbuf) orelse {
         std.log.err("could not read library_path from the runtime manifest", .{});
         return error.NoRuntime;
     };

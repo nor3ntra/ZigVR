@@ -1,0 +1,9 @@
+info: ZigVR starting (log also written to zigvr.log)
+info: ZigVR starting (log also written to zigvr.log)
+info: OpenXR runtime manifest: /usr/share/openxr/1/openxr_monado.json
+info: OpenXR runtime library: /usr/share/openxr/1/../../../lib/x86_64-linux-gnu/libopenxr_monado.so
+err: OpenXR: xrCreateInstance failed (XrResult -2)
+err: ZigVR stopped: Xr
+err: Checklist: 1) Virtual Desktop Streamer running and the headset connected to it
+err:            2) Virtual Desktop settings -> General -> 'OpenXR Runtime' set to Virtual Desktop
+err:            3) the GPU driver supports Vulkan 1.2

@@ -51,6 +51,8 @@ zigvr [--validate] [--xr-loader] [--supersample 1.0] [--max-frames N]
 | `--supersample X` | render-resolution multiplier on the runtime's recommended size (0.25 to 2.0) |
 | `--max-frames N` | exit after N rendered frames (testing) |
 
+If it exits immediately, read the message in the window (it now waits for Enter) or `zigvr.log` next to where you started it.
+
 `XR_RUNTIME_JSON=path\to\manifest.json` overrides runtime discovery, as with the standard loader.
 
 **Headless (no headset, e.g. CI / any GPU incl. software Vulkan):**
