@@ -82,7 +82,7 @@ pub fn build() Built {
     }
     for (0..rings) |y| {
         for (0..segments) |x| {
-            const a: u16 = @intCast(sphere_first_vertex + y * (segments + 1) + x);
+            const a: u16 = @intCast(@as(usize, sphere_first_vertex) + y * (segments + 1) + x);
             const b = a + segments + 1;
             const dd = a + 1;
             const cc = b + 1;
@@ -117,7 +117,9 @@ test "mesh sizes and winding (outward-facing)" {
         const e2 = [3]f32{ c.pos[0] - a.pos[0], c.pos[1] - a.pos[1], c.pos[2] - a.pos[2] };
         const n = [3]f32{ e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0] };
         const dotp = n[0] * a.nrm[0] + n[1] * a.nrm[1] + n[2] * a.nrm[2];
-        if (dotp <= 0) std.debug.print("bad tri at index {d} (wedge={}) dot={d}\n", .{ i, is_wedge, dotp });
+        // UV-sphere pole fans contain intentional zero-area triangles at duplicated pole vertices.
+        if (@abs(dotp) < 1e-6) continue;
+        if (dotp < 0) std.debug.print("bad tri at index {d} (wedge={}) dot={d}\n", .{ i, is_wedge, dotp });
         try std.testing.expect(dotp > 0);
     }
 }
