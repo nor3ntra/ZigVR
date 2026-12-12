@@ -208,7 +208,16 @@ pub const Renderer = struct {
         if (comptime builtin.os.tag == .windows) {
             const rc = c.zigvrFsrOpenFromExe(&r.fsr, r.ctx.device, r.ctx.phys, r.ctx.ifns.GetDeviceProcAddr, r.wide_w, r.eye_h);
             if (rc == c.FFX_API_RETURN_OK) {
+                var provider_version: [96]u8 = @splat(0);
+                const vrc = c.zigvrFsrGetProviderVersion(&r.fsr, &provider_version[0], provider_version.len);
+                const provider_name = std.mem.sliceTo(&provider_version, 0);
+                if (vrc != c.FFX_API_RETURN_OK or std.mem.indexOf(u8, provider_name, "4.") == null) {
+                    std.log.warn("FSR provider is not confirmed as FSR 4 (query code {d}, provider '{s}'); using FXAA fallback", .{ vrc, provider_name });
+                    c.zigvrFsrClose(&r.fsr);
+                    return;
+                }
                 r.fsr_enabled = true;
+                std.log.info("Active AMD upscaler provider: {s}", .{provider_name});
                 const qrc = c.zigvrFsrGetJitterPhaseCount(&r.fsr, r.wide_w, r.wide_w, &r.fsr_phase_count);
                 if (qrc != c.FFX_API_RETURN_OK or r.fsr_phase_count <= 0) {
                     std.log.warn("FSR jitter query failed (code {d}); temporal AA disabled", .{qrc});
