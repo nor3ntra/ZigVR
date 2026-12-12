@@ -11,7 +11,8 @@ const std = @import("std");
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
-    const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .fast });
+    // Optimised by default (-Doptimize=debug|safe|fast|small to override).
+    const optimize = b.option(std.builtin.OptimizeMode, "optimize", "Optimization mode (default: fast)") orelse .fast;
 
     // ---- shared plain-Zig modules -------------------------------------------------------------
     const math_mod = b.createModule(.{ .root_source_file = b.path("src/math.zig"), .target = target, .optimize = optimize });

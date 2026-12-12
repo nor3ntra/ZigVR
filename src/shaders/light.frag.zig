@@ -35,6 +35,11 @@ inline fn mix3(a: V3, b: V3, k: f32) V3 {
     return a + (b - a) * @as(V3, @splat(k));
 }
 
+/// Narkowicz ACES filmic approximation, per channel.
+inline fn aces(x: f32) f32 {
+    return saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
+}
+
 export fn main() callconv(.{ .spirv_fragment = .{} }) void {
     const eye: u32 = @intFromFloat(pc.params[0]);
     const fc = gpu.frag_coord;
@@ -76,5 +81,5 @@ export fn main() callconv(.{ .spirv_fragment = .{} }) void {
         const fog = 1.0 - @exp(-dist * 0.015);
         color = mix3(surf, horizon, fog);
     }
-    out_color.* = .{ color[0], color[1], color[2], 1.0 };
+    out_color.* = .{ aces(color[0]), aces(color[1]), aces(color[2]), 1.0 };
 }

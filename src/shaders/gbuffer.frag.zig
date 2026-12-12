@@ -40,8 +40,10 @@ export fn main() callconv(.{ .spirv_fragment = .{} }) void {
         const p = in_wp.*;
         const view_depth = 1.0 / gpu.frag_coord[3];
         const fw = view_depth * 0.0012;
-        const minor = @max(line(p[0], 1.0, 0.02, fw), line(p[2], 1.0, 0.02, fw));
-        const major = @max(line(p[0], 5.0, 0.06, fw), line(p[2], 5.0, 0.06, fw));
+        // lines fade out with distance (kills far-field shimmer)
+        const fade = 1.0 - smoothstep(10.0, 38.0, view_depth);
+        const minor = @max(line(p[0], 1.0, 0.02, fw), line(p[2], 1.0, 0.02, fw)) * fade;
+        const major = @max(line(p[0], 5.0, 0.04, fw), line(p[2], 5.0, 0.04, fw)) * @min(fade * 1.5, 1.0);
         const minor_col: V3 = .{ 0.30, 0.34, 0.40 };
         const major_col: V3 = .{ 0.80, 0.85, 0.95 };
         const mi: V3 = @splat(minor);

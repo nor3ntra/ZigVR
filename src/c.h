@@ -10,4 +10,5 @@
 #include <string.h>
 #ifndef _WIN32
 #include <dlfcn.h>
+#include <unistd.h>
 #endif
