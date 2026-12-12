@@ -14,7 +14,7 @@ pub const Vec4 = @Vector(4, f32);
 const is_gpu = builtin.cpu.arch.isSpirV();
 
 const FrameUboHost = struct { vp: [8]Vec4, inv_vp: [8]Vec4, prev_vp: [8]Vec4, eye_pos: [2]Vec4, sun_dir: Vec4, sun_color: Vec4, screen: Vec4 };
-const FrameUboGpu = extern struct { vp: [8]Vec4, inv_vp: [8]Vec4, eye_pos: [2]Vec4, sun_dir: Vec4, sun_color: Vec4, screen: Vec4 };
+const FrameUboGpu = extern struct { vp: [8]Vec4, inv_vp: [8]Vec4, prev_vp: [8]Vec4, eye_pos: [2]Vec4, sun_dir: Vec4, sun_color: Vec4, screen: Vec4 };
 const ObjPushHost = struct { m: [3]Vec4, n: [3]Vec4, color: Vec4, params: Vec4 };
 const ObjPushGpu = extern struct { m: [3]Vec4, n: [3]Vec4, color: Vec4, params: Vec4 };
 const LightPushHost = struct { params: Vec4 };
