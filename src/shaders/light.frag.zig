@@ -78,8 +78,14 @@ export fn main() callconv(.{ .spirv_fragment = .{} }) void {
         const sun_c: V3 = .{ ubo.sun_color[0], ubo.sun_color[1], ubo.sun_color[2] };
         const lit = sun_c * @as(V3, @splat(ndl)) + hemi;
         const surf: V3 = .{ a[0] * lit[0], a[1] * lit[1], a[2] * lit[2] };
-        const fog = 1.0 - @exp(-dist * 0.015);
-        color = mix3(surf, horizon, fog);
+        // Material specular strength is stored in the albedo attachment's linear alpha.
+        // Blinn-Phong is intentionally simple: this is a lighting/material test scene.
+        const view_dir = (eye_pos - wpos) / @as(V3, @splat(dist));
+        const half_sum = sun + view_dir;
+        const half_len = @sqrt(half_sum[0] * half_sum[0] + half_sum[1] * half_sum[1] + half_sum[2] * half_sum[2]);
+        const half_dir = half_sum / @as(V3, @splat(@max(half_len, 0.0001)));
+        const spec = @pow(saturate(n[0] * half_dir[0] + n[1] * half_dir[1] + n[2] * half_dir[2]), 72.0) * a[3] * ndl;
+        color = surf + sun_c * @as(V3, @splat(spec));
     }
     out_color.* = .{ aces(color[0]), aces(color[1]), aces(color[2]), 1.0 };
 }
