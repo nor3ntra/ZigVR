@@ -9,6 +9,10 @@ on:
       - fix/steep-ramp-fsr4-native-aa
   workflow_dispatch:
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   linux:
     runs-on: ubuntu-latest
