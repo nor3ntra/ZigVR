@@ -39,7 +39,7 @@ pub const normal_format = c.VK_FORMAT_A2B10G10R10_UNORM_PACK32;
 pub const depth_format = c.VK_FORMAT_D32_SFLOAT;
 pub const motion_format = c.VK_FORMAT_R16G16_SFLOAT;
 pub const fsr_output_format = c.VK_FORMAT_R16G16B16A16_SFLOAT;
-const FsrState = if (builtin.os.tag == .windows) c.ZigvrFsr else extern struct { unused: u8 };
+const FsrState = if (builtin.os.tag == .windows) c.ZigvrFsr else struct { unused: u8 = 0 };
 /// Color format of the final target (the OpenXR swapchain). Linear shader output is converted to
 /// sRGB by the hardware because this is an *_SRGB format.
 pub const target_format = c.VK_FORMAT_R8G8B8A8_SRGB;
@@ -841,7 +841,7 @@ pub const Renderer = struct {
         d.CmdEndRenderPass.?(cmd);
 
         // ---------------- pass 2.5: AMD FSR temporal Native AA ----------------
-        if (r.fsr_enabled) {
+        if (comptime builtin.os.tag == .windows) if (r.fsr_enabled) {
             const eye_fov = scene.eyes[0].fov[2] - scene.eyes[0].fov[3];
             const dispatch_result = c.zigvrFsrDispatch(&r.fsr, cmd, r.final_color.img, r.depth.img, r.motion.img, r.fsr_output.img, r.wide_w, r.eye_h, r.fsr_jitter[0], r.fsr_jitter[1], 1000.0 / 72.0, eye_fov, if (r.frame <= 1) 1 else 0);
             if (dispatch_result != c.FFX_API_RETURN_OK) {
