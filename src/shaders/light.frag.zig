@@ -31,6 +31,17 @@ const out_color = @extern(*addrspace(.output) V4, .{ .name = "out_color", .decor
 inline fn saturate(x: f32) f32 {
     return @min(@max(x, 0.0), 1.0);
 }
+
+// x^72 using repeated squaring; @pow is not available in Zig's SPIR-V backend.
+inline fn pow72(x: f32) f32 {
+    const x2 = x * x;
+    const x4 = x2 * x2;
+    const x8 = x4 * x4;
+    const x16 = x8 * x8;
+    const x32 = x16 * x16;
+    const x64 = x32 * x32;
+    return x64 * x8;
+}
 inline fn mix3(a: V3, b: V3, k: f32) V3 {
     return a + (b - a) * @as(V3, @splat(k));
 }
@@ -84,7 +95,7 @@ export fn main() callconv(.{ .spirv_fragment = .{} }) void {
         const half_sum = sun + view_dir;
         const half_len = @sqrt(half_sum[0] * half_sum[0] + half_sum[1] * half_sum[1] + half_sum[2] * half_sum[2]);
         const half_dir = half_sum / @as(V3, @splat(@max(half_len, 0.0001)));
-        const spec = @pow(saturate(n[0] * half_dir[0] + n[1] * half_dir[1] + n[2] * half_dir[2]), 72.0) * a[3] * ndl;
+        const spec = pow72(saturate(n[0] * half_dir[0] + n[1] * half_dir[1] + n[2] * half_dir[2])) * a[3] * ndl;
         color = surf + sun_c * @as(V3, @splat(spec));
     }
     out_color.* = .{ aces(color[0]), aces(color[1]), aces(color[2]), 1.0 };
