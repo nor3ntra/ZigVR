@@ -54,6 +54,11 @@ export fn main() callconv(.{ .spirv_fragment = .{} }) void {
     const uv: V2 = .{ fc[0] * size[2], fc[1] * size[3] };
 
     const rgb_m = sampleRgb(uv, lo, hi);
+    // FSR has already performed temporal reconstruction; only copy its result to the XR target.
+    if (pc.params[1] > 0.5) {
+        out_color.* = .{ rgb_m[0], rgb_m[1], rgb_m[2], 1.0 };
+        return;
+    }
     const rgb_nw = sampleRgb(uv + V2{ -px[0], -px[1] }, lo, hi);
     const rgb_ne = sampleRgb(uv + V2{ px[0], -px[1] }, lo, hi);
     const rgb_sw = sampleRgb(uv + V2{ -px[0], px[1] }, lo, hi);
