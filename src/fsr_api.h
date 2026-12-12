@@ -3,11 +3,11 @@
 #pragma once
 #include "../third_party/amd-fsr-sdk/Kits/FidelityFX/api/include/ffx_api.h"
 #include "../third_party/amd-fsr-sdk/Kits/FidelityFX/api/include/ffx_api_types.h"
-#include "../third_party/amd-fsr-sdk/Kits/FidelityFX/api/include/ffx_api_loader.h"
 #include "../third_party/amd-fsr-sdk/Kits/FidelityFX/api/include/vk/ffx_api_vk.h"
 #include "../third_party/amd-fsr-sdk/Kits/FidelityFX/upscalers/include/ffx_upscale.h"
 
 #if defined(_WIN32) || defined(_WINDOWS)
+#include "../third_party/amd-fsr-sdk/Kits/FidelityFX/api/include/ffx_api_loader.h"
 #include <windows.h>
 #include <string.h>
 
