@@ -28,6 +28,7 @@ const g_normal = @extern(*addrspace(.constant) const Tex, .{ .name = "g_normal",
 const g_depth = @extern(*addrspace(.constant) const Tex, .{ .name = "g_depth", .decoration = .{ .descriptor = .{ .set = 0, .binding = 3 } } });
 const out_color = @extern(*addrspace(.output) V4, .{ .name = "out_color", .decoration = .{ .location = 0 } });
 const out_motion = @extern(*addrspace(.output) V4, .{ .name = "out_motion", .decoration = .{ .location = 1 } });
+const out_reactive = @extern(*addrspace(.output) V4, .{ .name = "out_reactive", .decoration = .{ .location = 2 } });
 
 inline fn saturate(x: f32) f32 {
     return @min(@max(x, 0.0), 1.0);
@@ -87,10 +88,11 @@ export fn main() callconv(.{ .spirv_fragment = .{} }) void {
     var color: V3 = undefined;
     if (depth >= 1.0) {
         color = mix3(horizon, zenith, saturate(dir[1] * 1.5));
-        out_motion.* = .{ 0, 0, 0, 0 };
+        out_reactive.* = .{ 0, 0, 0, 1 };
     } else {
         const a = gpu.imageSampleImplicitLod(g_albedo, uv);
         const nraw = gpu.imageSampleImplicitLod(g_normal, uv);
+        out_reactive.* = .{ nraw[3], 0, 0, 1 };
         const n: V3 = .{ nraw[0] * 2.0 - 1.0, nraw[1] * 2.0 - 1.0, nraw[2] * 2.0 - 1.0 };
         const sun: V3 = .{ ubo.sun_dir[0], ubo.sun_dir[1], ubo.sun_dir[2] };
         const ndl = saturate(n[0] * sun[0] + n[1] * sun[1] + n[2] * sun[2]);
