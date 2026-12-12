@@ -13,7 +13,7 @@ pub const Vec4 = @Vector(4, f32);
 
 const is_gpu = builtin.cpu.arch.isSpirV();
 
-const FrameUboHost = struct { vp: [8]Vec4, inv_vp: [8]Vec4, eye_pos: [2]Vec4, sun_dir: Vec4, sun_color: Vec4, screen: Vec4 };
+const FrameUboHost = struct { vp: [8]Vec4, inv_vp: [8]Vec4, prev_vp: [8]Vec4, eye_pos: [2]Vec4, sun_dir: Vec4, sun_color: Vec4, screen: Vec4 };
 const FrameUboGpu = extern struct { vp: [8]Vec4, inv_vp: [8]Vec4, eye_pos: [2]Vec4, sun_dir: Vec4, sun_color: Vec4, screen: Vec4 };
 const ObjPushHost = struct { m: [3]Vec4, n: [3]Vec4, color: Vec4, params: Vec4 };
 const ObjPushGpu = extern struct { m: [3]Vec4, n: [3]Vec4, color: Vec4, params: Vec4 };
@@ -24,6 +24,7 @@ const LightPushGpu = extern struct { params: Vec4 };
 pub const FrameUbo = if (is_gpu) FrameUboGpu else FrameUboHost;
 //   vp:        view-projection, column-major, 2 eyes
 //   inv_vp:    inverse view-projection, 2 eyes
+//   prev_vp:   previous frame view-projection (including its temporal jitter), 2 eyes
 //   eye_pos:   world-space eye positions (xyz)
 //   sun_dir:   xyz = unit vector pointing TOWARDS the sun
 //   sun_color: rgb linear radiance
@@ -46,9 +47,9 @@ comptime {
     if (!is_gpu) {
         if (@sizeOf(ObjPush) != 128 or @offsetOf(ObjPush, "n") != 48 or @offsetOf(ObjPush, "color") != 96 or @offsetOf(ObjPush, "params") != 112)
             @compileError("ObjPush layout changed");
-        if (@offsetOf(FrameUbo, "inv_vp") != 128 or @offsetOf(FrameUbo, "eye_pos") != 256 or
-            @offsetOf(FrameUbo, "sun_dir") != 288 or @offsetOf(FrameUbo, "sun_color") != 304 or
-            @offsetOf(FrameUbo, "screen") != 320 or @sizeOf(FrameUbo) != 336)
+        if (@offsetOf(FrameUbo, "inv_vp") != 128 or @offsetOf(FrameUbo, "prev_vp") != 256 or @offsetOf(FrameUbo, "eye_pos") != 384 or
+            @offsetOf(FrameUbo, "sun_dir") != 416 or @offsetOf(FrameUbo, "sun_color") != 432 or
+            @offsetOf(FrameUbo, "screen") != 448 or @sizeOf(FrameUbo) != 464)
             @compileError("FrameUbo layout changed");
         if (@sizeOf(LightPush) != 16) @compileError("LightPush layout changed");
     }
