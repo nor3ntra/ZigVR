@@ -878,15 +878,15 @@ pub const Renderer = struct {
         if (comptime builtin.os.tag == .windows) {
             if (r.fsr_enabled) {
             var input_barrier = std.mem.zeroInit(c.VkImageMemoryBarrier, .{
-                .sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                .sType = @intCast(c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER),
                 .srcAccessMask = if (r.fsr_output_initialized) @as(c.VkAccessFlags, @intCast(c.VK_ACCESS_SHADER_READ_BIT)) else @as(c.VkAccessFlags, 0),
                 .dstAccessMask = @as(c.VkAccessFlags, @intCast(c.VK_ACCESS_SHADER_WRITE_BIT)),
-                .oldLayout = if (r.fsr_output_initialized) c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL else c.VK_IMAGE_LAYOUT_UNDEFINED,
-                .newLayout = c.VK_IMAGE_LAYOUT_GENERAL,
-                .srcQueueFamilyIndex = c.VK_QUEUE_FAMILY_IGNORED,
-                .dstQueueFamilyIndex = c.VK_QUEUE_FAMILY_IGNORED,
+                .oldLayout = @intCast(if (r.fsr_output_initialized) c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL else c.VK_IMAGE_LAYOUT_UNDEFINED),
+                .newLayout = @intCast(c.VK_IMAGE_LAYOUT_GENERAL),
+                .srcQueueFamilyIndex = @intCast(c.VK_QUEUE_FAMILY_IGNORED),
+                .dstQueueFamilyIndex = @intCast(c.VK_QUEUE_FAMILY_IGNORED),
                 .image = r.fsr_output.img,
-                .subresourceRange = .{ .aspectMask = c.VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1 },
+                .subresourceRange = .{ .aspectMask = @intCast(c.VK_IMAGE_ASPECT_COLOR_BIT), .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1 },
             });
             d.CmdPipelineBarrier.?(cmd,
                 if (r.fsr_output_initialized) c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT else c.VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
