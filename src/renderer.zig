@@ -7,9 +7,9 @@
 //!                           albedo  R8G8B8A8_SRGB
 //!                           normal  A2B10G10R10_UNORM (world normal * 0.5 + 0.5)
 //!                           depth   D32_SFLOAT
-//!   pass 2  "Lighting"  : one full-screen triangle per eye; samples the G-buffer, rebuilds the world
-//!                         position from depth + inverse view-projection, applies sun + ambient + fog,
-//!                         writes the final colour straight into the OpenXR swapchain image.
+//!   pass 2  "Lighting"  : one full-screen triangle per eye; samples the G-buffer and shades
+//!                         into an intermediate color image.
+//!   pass 3  "FXAA"       : edge-aware spatial filtering into the OpenXR swapchain image.
 //!
 //! Performance notes (what is already done / what is left):
 //!   done : 2 frames in flight, no per-frame allocation, persistently mapped UBO ring, static
@@ -17,7 +17,7 @@
 //!          comptime mesh + level data, depth-tested back-face-culled single mesh buffer.
 //!   todo : multiview (render both eyes with one draw), frustum culling, device-local vertex
 //!          buffer through a staging copy (meshes are ~1.3 KB so it does not matter yet),
-//!          fixed foveated rendering / variable rate shading, many-light tiled shading.
+//!          hardware MSAA / temporal AA, fixed foveated rendering / variable rate shading.
 const std = @import("std");
 const vk = @import("vk.zig");
 const math = @import("math");
