@@ -44,6 +44,8 @@ const FsrState = if (builtin.os.tag == .windows) c.ZigvrFsr else struct { unused
 /// Color format of the final target (the OpenXR swapchain). Linear shader output is converted to
 /// sRGB by the hardware because this is an *_SRGB format.
 pub const target_format = c.VK_FORMAT_R8G8B8A8_SRGB;
+/// Linear FP16 lighting target supplied to FSR4. AMD recommends linear color input.
+pub const linear_color_format = c.VK_FORMAT_R16G16B16A16_SFLOAT;
 
 pub const max_targets = 8;
 const max_static = level_mod.Level.max_boxes + level_mod.Level.max_ramps + 1;
@@ -255,7 +257,7 @@ pub const Renderer = struct {
         r.albedo = try vk.createImage(ctx, r.wide_w, r.eye_h, albedo_format, color_sampled, c.VK_IMAGE_ASPECT_COLOR_BIT);
         r.normal = try vk.createImage(ctx, r.wide_w, r.eye_h, normal_format, color_sampled, c.VK_IMAGE_ASPECT_COLOR_BIT);
         r.depth = try vk.createImage(ctx, r.wide_w, r.eye_h, depth_format, c.VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_DEPTH_BIT);
-        r.final_color = try vk.createImage(ctx, r.wide_w, r.eye_h, target_format, c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_COLOR_BIT);
+        r.final_color = try vk.createImage(ctx, r.wide_w, r.eye_h, linear_color_format, c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_COLOR_BIT);
         r.motion = try vk.createImage(ctx, r.wide_w, r.eye_h, motion_format, c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_COLOR_BIT);
         r.reactive = try vk.createImage(ctx, r.wide_w, r.eye_h, reactive_format, c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_COLOR_BIT);
         r.fsr_output = try vk.createImage(ctx, r.wide_w, r.eye_h, fsr_output_format, c.VK_IMAGE_USAGE_STORAGE_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT, c.VK_IMAGE_ASPECT_COLOR_BIT);
@@ -317,7 +319,7 @@ pub const Renderer = struct {
         // ---- pass 2: lighting into an intermediate sampled image ----
         // The FXAA pass reads this image after lighting has finished.
         var latt = [3]c.VkAttachmentDescription{
-            attachment(target_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
+            attachment(linear_color_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
             attachment(motion_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
             attachment(reactive_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
         };
@@ -730,6 +732,8 @@ pub const Renderer = struct {
     }
 
     fn writeFrameUbo(r: *Renderer, slot: u32, scene: *const Scene) void {
+        // OpenXR supplies each eye's independent pose and asymmetric FOV. These view
+        // transforms already account for canted Quest optics; do not rotate screen-space jitter again.
         var u: gpu.FrameUbo = undefined;
         for (0..2) |e| {
             const eye = scene.eyes[e];
