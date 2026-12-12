@@ -158,11 +158,11 @@ static inline FfxApiResource zigvrFsrResource(
 
 static inline uint32_t zigvrFsrDispatch(
     ZigvrFsr* fsr, VkCommandBuffer commandBuffer,
-    VkImage color, VkImage depth, VkImage motion, VkImage output,
+    VkImage color, VkImage depth, VkImage motion, VkImage reactive, VkImage output,
     uint32_t width, uint32_t height, float jitterX, float jitterY,
     float frameTimeMs, float verticalFov, uint32_t reset)
 {
-    if (!fsr || !fsr->context || !commandBuffer || !color || !depth || !motion || !output)
+    if (!fsr || !fsr->context || !commandBuffer || !color || !depth || !motion || !reactive || !output)
         return FFX_API_RETURN_ERROR_PARAMETER;
 
     struct ffxDispatchDescUpscale dispatch = {0};
@@ -171,8 +171,10 @@ static inline uint32_t zigvrFsrDispatch(
     dispatch.color = zigvrFsrResource(color, FFX_API_SURFACE_FORMAT_R8G8B8A8_SRGB,
         width, height, FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_COMPUTE_READ);
     dispatch.depth = zigvrFsrResource(depth, FFX_API_SURFACE_FORMAT_R32_FLOAT,
-        width, height, FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_COMPUTE_READ);
+        width, height, FFX_API_RESOURCE_USAGE_READ_ONLY | FFX_API_RESOURCE_USAGE_DEPTHTARGET, FFX_API_RESOURCE_STATE_COMPUTE_READ);
     dispatch.motionVectors = zigvrFsrResource(motion, FFX_API_SURFACE_FORMAT_R16G16_FLOAT,
+        width, height, FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_COMPUTE_READ);
+    dispatch.reactive = zigvrFsrResource(reactive, FFX_API_SURFACE_FORMAT_R8_UNORM,
         width, height, FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_COMPUTE_READ);
     dispatch.output = zigvrFsrResource(output, FFX_API_SURFACE_FORMAT_R16G16B16A16_FLOAT,
         width, height, FFX_API_RESOURCE_USAGE_UAV, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
