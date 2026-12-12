@@ -54,6 +54,6 @@ export fn main() callconv(.{ .spirv_fragment = .{} }) void {
     const n = in_wn.*;
     const l = @sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
     const nn: V3 = n / @as(V3, @splat(l));
-    out_albedo.* = .{ albedo[0], albedo[1], albedo[2], 1.0 };
+    out_albedo.* = .{ albedo[0], albedo[1], albedo[2], pc.params[2] };
     out_normal.* = .{ nn[0] * 0.5 + 0.5, nn[1] * 0.5 + 0.5, nn[2] * 0.5 + 0.5, 1.0 };
 }
