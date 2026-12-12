@@ -50,7 +50,7 @@ static inline uint32_t zigvrFsrOpen(
     struct ffxCreateContextDescUpscale upscale = {0};
     upscale.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
     upscale.header.pNext = &backend.header;
-    upscale.flags = FFX_UPSCALE_ENABLE_DEBUG_CHECKING;
+    upscale.flags = FFX_UPSCALE_ENABLE_DEBUG_CHECKING | FFX_UPSCALE_ENABLE_NON_LINEAR_COLORSPACE | FFX_UPSCALE_ENABLE_MOTION_VECTORS_JITTER_CANCELLATION;
     upscale.maxRenderSize.width = width;
     upscale.maxRenderSize.height = height;
     upscale.maxUpscaleSize.width = width;
