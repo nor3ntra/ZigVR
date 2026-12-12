@@ -338,6 +338,7 @@ pub const Renderer = struct {
             .layers = 1,
         });
         try vk.check(d.CreateFramebuffer.?(r.ctx.device, &lfci, null, &r.light_fb));
+    }
 
     fn attachment(format: c.VkFormat, load: c.VkAttachmentLoadOp, store: c.VkAttachmentStoreOp, final: c.VkImageLayout) c.VkAttachmentDescription {
         return std.mem.zeroInit(c.VkAttachmentDescription, .{
@@ -457,6 +458,7 @@ pub const Renderer = struct {
         r.modules[1] = try r.shaderModule(gbuffer_frag);
         r.modules[2] = try r.shaderModule(light_vert);
         r.modules[3] = try r.shaderModule(light_frag);
+        r.modules[4] = try r.shaderModule(fxaa_frag);
 
         const bind = c.VkVertexInputBindingDescription{ .binding = 0, .stride = @sizeOf(gpu.Vertex), .inputRate = c.VK_VERTEX_INPUT_RATE_VERTEX };
         const attrs = [2]c.VkVertexInputAttributeDescription{
@@ -509,7 +511,11 @@ pub const Renderer = struct {
             std.mem.zeroInit(c.VkPipelineShaderStageCreateInfo, .{ .sType = c.VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = c.VK_SHADER_STAGE_VERTEX_BIT, .module = r.modules[2], .pName = "main" }),
             std.mem.zeroInit(c.VkPipelineShaderStageCreateInfo, .{ .sType = c.VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = c.VK_SHADER_STAGE_FRAGMENT_BIT, .module = r.modules[3], .pName = "main" }),
         };
-        var infos = [2]c.VkGraphicsPipelineCreateInfo{
+        var stages_fxaa = [2]c.VkPipelineShaderStageCreateInfo{
+            std.mem.zeroInit(c.VkPipelineShaderStageCreateInfo, .{ .sType = c.VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = c.VK_SHADER_STAGE_VERTEX_BIT, .module = r.modules[2], .pName = "main" }),
+            std.mem.zeroInit(c.VkPipelineShaderStageCreateInfo, .{ .sType = c.VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = c.VK_SHADER_STAGE_FRAGMENT_BIT, .module = r.modules[4], .pName = "main" }),
+        };
+        var infos = [3]c.VkGraphicsPipelineCreateInfo{
             std.mem.zeroInit(c.VkGraphicsPipelineCreateInfo, .{
                 .sType = c.VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
                 .stageCount = 2,
@@ -541,11 +547,27 @@ pub const Renderer = struct {
                 .renderPass = r.light_rp,
                 .subpass = 0,
             }),
+            std.mem.zeroInit(c.VkGraphicsPipelineCreateInfo, .{
+                .sType = c.VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+                .stageCount = 2,
+                .pStages = &stages_fxaa,
+                .pVertexInputState = &vi_none,
+                .pInputAssemblyState = &ia,
+                .pViewportState = &vp,
+                .pRasterizationState = &rs_fs,
+                .pMultisampleState = &ms,
+                .pColorBlendState = &cb1,
+                .pDynamicState = &dyn,
+                .layout = r.pipe_layout,
+                .renderPass = r.fxaa_rp,
+                .subpass = 0,
+            }),
         };
-        var pipes: [2]c.VkPipeline = .{ null, null };
-        try vk.check(d.CreateGraphicsPipelines.?(r.ctx.device, null, 2, &infos, null, &pipes));
+        var pipes: [3]c.VkPipeline = .{ null, null, null };
+        try vk.check(d.CreateGraphicsPipelines.?(r.ctx.device, null, 3, &infos, null, &pipes));
         r.gbuf_pipe = pipes[0];
         r.light_pipe = pipes[1];
+        r.fxaa_pipe = pipes[2];
     }
 
     fn createGeometry(r: *Renderer) !void {
