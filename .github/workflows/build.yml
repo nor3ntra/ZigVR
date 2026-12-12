@@ -1,0 +1,33 @@
+name: Build and test
+
+on:
+  push:
+    branches:
+      - fix/steep-ramp-fsr4-native-aa
+  pull_request:
+    branches:
+      - fix/steep-ramp-fsr4-native-aa
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Build
+        run: zig build
+      - name: Unit tests
+        run: zig build test
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Cross-compile Windows VR executable
+        run: zig build -Dtarget=x86_64-windows-gnu
