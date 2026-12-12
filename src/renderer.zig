@@ -295,7 +295,7 @@ pub const Renderer = struct {
                 .srcSubpass = 0,
                 .dstSubpass = c.VK_SUBPASS_EXTERNAL,
                 .srcStageMask = all_writes,
-                .dstStageMask = c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                .dstStageMask = c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | c.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                 .srcAccessMask = c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | c.VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                 .dstAccessMask = c.VK_ACCESS_SHADER_READ_BIT,
                 .dependencyFlags = 0,
@@ -362,7 +362,13 @@ pub const Renderer = struct {
         });
         try vk.check(d.CreateRenderPass.?(r.ctx.device, &lrpci, null, &r.light_rp));
 
-        // ---- pass 3: FXAA into the OpenXR swapchain target ----
+        // ---- pass 3: FXAA/copy into the OpenXR swapchain target ----
+        const fref = c.VkAttachmentReference{ .attachment = 0, .layout = c.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL };
+        var fsub = std.mem.zeroInit(c.VkSubpassDescription, .{
+            .pipelineBindPoint = c.VK_PIPELINE_BIND_POINT_GRAPHICS,
+            .colorAttachmentCount = 1,
+            .pColorAttachments = &fref,
+        });
         var fatt = attachment(target_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         const fdep = c.VkSubpassDependency{
             .srcSubpass = c.VK_SUBPASS_EXTERNAL,
@@ -378,7 +384,7 @@ pub const Renderer = struct {
             .attachmentCount = 1,
             .pAttachments = &fatt,
             .subpassCount = 1,
-            .pSubpasses = &lsub,
+            .pSubpasses = &fsub,
             .dependencyCount = 1,
             .pDependencies = &fdep,
         });
