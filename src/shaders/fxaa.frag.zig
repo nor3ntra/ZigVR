@@ -1,6 +1,5 @@
 //! Fast Approximate Anti-Aliasing post-process. Runs once per eye after deferred lighting.
 //! Samples stay clamped to the current eye rectangle so stereo images never bleed across the seam.
-const std = @import("std");
 const gpu = std.spirv;
 const t = @import("gpu_types");
 const V2 = @Vector(2, f32);
@@ -24,10 +23,6 @@ extern const pc: t.LightPush addrspace(.push_constant);
 const ubo = @extern(*addrspace(.uniform) const t.FrameUbo, .{ .name = "ubo", .decoration = .{ .descriptor = .{ .set = 0, .binding = 0 } } });
 const final_color = @extern(*addrspace(.constant) const Tex, .{ .name = "final_color", .decoration = .{ .descriptor = .{ .set = 0, .binding = 4 } } });
 const out_color = @extern(*addrspace(.output) V4, .{ .name = "out_color", .decoration = .{ .location = 0 } });
-
-inline fn saturate(x: f32) f32 {
-    return @min(@max(x, 0.0), 1.0);
-}
 
 inline fn clampUv(uv: V2, lo: V2, hi: V2) V2 {
     return .{
