@@ -269,7 +269,7 @@ pub const Renderer = struct {
             .{
                 .srcSubpass = c.VK_SUBPASS_EXTERNAL,
                 .dstSubpass = 0,
-                .srcStageMask = c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | all_writes,
+                .srcStageMask = c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | c.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | all_writes,
                 .dstStageMask = all_writes,
                 .srcAccessMask = c.VK_ACCESS_SHADER_READ_BIT | c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | c.VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                 .dstAccessMask = c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | c.VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | c.VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT,
@@ -317,7 +317,7 @@ pub const Renderer = struct {
             .{
                 .srcSubpass = c.VK_SUBPASS_EXTERNAL,
                 .dstSubpass = 0,
-                .srcStageMask = c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                .srcStageMask = c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | c.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                 .dstStageMask = c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                 .srcAccessMask = c.VK_ACCESS_SHADER_READ_BIT | c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                 .dstAccessMask = c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
@@ -328,7 +328,7 @@ pub const Renderer = struct {
                 .srcSubpass = 0,
                 .dstSubpass = c.VK_SUBPASS_EXTERNAL,
                 .srcStageMask = c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                .dstStageMask = c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                .dstStageMask = c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | c.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                 .srcAccessMask = c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
                 .dstAccessMask = c.VK_ACCESS_SHADER_READ_BIT,
                 .dependencyFlags = 0,
