@@ -314,7 +314,7 @@ pub const Renderer = struct {
 
         // ---- pass 2: lighting into an intermediate sampled image ----
         // The FXAA pass reads this image after lighting has finished.
-        var latt = [2]c.VkAttachmentDescription{
+        var latt = [3]c.VkAttachmentDescription{
             attachment(target_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
             attachment(motion_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
             attachment(reactive_format, c.VK_ATTACHMENT_LOAD_OP_DONT_CARE, c.VK_ATTACHMENT_STORE_OP_STORE, c.VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
