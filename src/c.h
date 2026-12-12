@@ -5,6 +5,9 @@
 #if !defined(_WIN32)
 #define __declspec(x)
 #endif
+#if defined(_WIN32) && !defined(_WINDOWS)
+#define _WINDOWS 1
+#endif
 #include "../third_party/amd-fsr-sdk/Kits/FidelityFX/api/include/ffx_api.h"
 #include "../third_party/amd-fsr-sdk/Kits/FidelityFX/api/include/ffx_api_loader.h"
 #include "../third_party/amd-fsr-sdk/Kits/FidelityFX/api/include/ffx_api_types.h"
