@@ -103,11 +103,13 @@ test "mesh sizes and winding (outward-facing)" {
     const b = built;
     try std.testing.expectEqual(@as(u32, 36), b.cube.index_count);
     try std.testing.expectEqual(@as(u32, 24), b.wedge.index_count);
+    try std.testing.expectEqual(@as(u32, 16 * 24 * 6), b.sphere.index_count);
     // Every triangle's geometric normal must agree with its stored vertex normal.
     var i: u32 = 0;
     while (i < b.data.index_count) : (i += 3) {
-        const is_wedge = i >= b.wedge.first_index;
-        const off: u32 = if (is_wedge) @intCast(b.wedge.vertex_offset) else 0;
+        const is_sphere = i >= b.sphere.first_index;
+        const is_wedge = i >= b.wedge.first_index and !is_sphere;
+        const off: u32 = if (is_sphere) @intCast(b.sphere.vertex_offset) else if (is_wedge) @intCast(b.wedge.vertex_offset) else 0;
         const a = b.data.vertices[off + b.data.indices[i]];
         const bb = b.data.vertices[off + b.data.indices[i + 1]];
         const c = b.data.vertices[off + b.data.indices[i + 2]];
