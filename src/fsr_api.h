@@ -135,7 +135,7 @@ static inline uint32_t zigvrFsrGetJitterOffset(
     q.phaseCount = phaseCount;
     q.pOutX = x;
     q.pOutY = y;
-    return fsr->functions.Query(fsr->context, &q.header);
+    return fsr->functions.Query(&fsr->context, &q.header);
 }
 
 static inline struct FfxApiResource zigvrFsrResource(
