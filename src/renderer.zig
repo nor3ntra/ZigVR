@@ -875,7 +875,8 @@ pub const Renderer = struct {
         d.CmdEndRenderPass.?(cmd);
 
         // ---------------- pass 2.5: AMD FSR temporal Native AA ----------------
-        if (comptime builtin.os.tag == .windows) if (r.fsr_enabled) {
+        if (comptime builtin.os.tag == .windows) {
+            if (r.fsr_enabled) {
             var input_barrier = std.mem.zeroInit(c.VkImageMemoryBarrier, .{
                 .sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
                 .srcAccessMask = if (r.fsr_output_initialized) c.VK_ACCESS_SHADER_READ_BIT else 0,
@@ -909,6 +910,7 @@ pub const Renderer = struct {
             });
             d.CmdPipelineBarrier.?(cmd, c.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, null, 0, null, 1, &out_barrier);
             r.fsr_output_initialized = true;
+            }
         }
 
         // ---------------- pass 3: FXAA / final copy ----------------
