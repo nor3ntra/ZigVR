@@ -43,6 +43,7 @@ pub const Data = struct {
 pub const Built = struct { data: Data, cube: Mesh, wedge: Mesh, sphere: Mesh };
 
 pub fn build() Built {
+    @setEvalBranchQuota(100_000);
     var d: Data = .{};
     const h = 0.5;
     // ---- cube ----
