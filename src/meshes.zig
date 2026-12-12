@@ -11,9 +11,9 @@ pub const Vertex = gpu.Vertex;
 pub const Mesh = struct { first_index: u32, index_count: u32, vertex_offset: i32 };
 
 pub const Data = struct {
-    vertices: [64]Vertex = undefined,
+    vertices: [1024]Vertex = undefined,
     vertex_count: u32 = 0,
-    indices: [128]u16 = undefined,
+    indices: [4096]u16 = undefined,
     index_count: u32 = 0,
 
     fn quad(d: *Data, a: [3]f32, b: [3]f32, c: [3]f32, e: [3]f32, n: [3]f32) void {
@@ -40,7 +40,7 @@ pub const Data = struct {
     }
 };
 
-pub const Built = struct { data: Data, cube: Mesh, wedge: Mesh };
+pub const Built = struct { data: Data, cube: Mesh, wedge: Mesh, sphere: Mesh };
 
 pub fn build() Built {
     var d: Data = .{};
@@ -66,7 +66,35 @@ pub fn build() Built {
     d.tri(.{ h, 0, h }, .{ h, 0, -h }, .{ h, 1, h }, .{ 1, 0, 0 }); // right side
     for (first_idx..d.index_count) |k| d.indices[k] -= @intCast(v0);
     const wedge: Mesh = .{ .first_index = first_idx, .index_count = d.index_count - first_idx, .vertex_offset = @intCast(v0) };
-    return .{ .data = d, .cube = cube, .wedge = wedge };
+    // Smooth, tessellated UV sphere for specular/material testing (24 x 16 cells).
+    const sphere_first_vertex = d.vertex_count;
+    const sphere_first_index = d.index_count;
+    const rings = 16;
+    const segments = 24;
+    for (0..rings + 1) |y| {
+        const theta = std.math.pi * @as(f32, @floatFromInt(y)) / @as(f32, rings);
+        for (0..segments + 1) |x| {
+            const phi = 2.0 * std.math.pi * @as(f32, @floatFromInt(x)) / @as(f32, segments);
+            const normal: [3]f32 = .{ @sin(theta) * @cos(phi), @cos(theta), @sin(theta) * @sin(phi) };
+            d.vertices[d.vertex_count] = .{ .pos = normal, .nrm = normal };
+            d.vertex_count += 1;
+        }
+    }
+    for (0..rings) |y| {
+        for (0..segments) |x| {
+            const a: u16 = @intCast(sphere_first_vertex + y * (segments + 1) + x);
+            const b = a + segments + 1;
+            const dd = a + 1;
+            const cc = b + 1;
+            // Outward-facing winding.
+            for ([_]u16{ a, dd, b, dd, cc, b }) |idx| {
+                d.indices[d.index_count] = idx - @as(u16, @intCast(sphere_first_vertex));
+                d.index_count += 1;
+            }
+        }
+    }
+    const sphere: Mesh = .{ .first_index = sphere_first_index, .index_count = d.index_count - sphere_first_index, .vertex_offset = @intCast(sphere_first_vertex) };
+    return .{ .data = d, .cube = cube, .wedge = wedge, .sphere = sphere };
 }
 
 pub const built: Built = build();
