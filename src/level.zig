@@ -77,15 +77,16 @@ pub const Level = struct {
         return -std.math.inf(f32);
     }
 
-    /// Ramp surface height at (x,z); -inf outside, +inf if the ramp is too steep to walk on
-    /// (so it acts as a wall for the whole footprint).
+    /// Ramp surface height at (x,z); -inf outside or when the ramp is too steep to walk on.
+    /// Steep ramps are handled separately by overlapsUnwalkableRamp so they remain walls without
+    /// contaminating the vertical floor-height query with +inf.
     pub inline fn topOfRamp(r: Ramp, x: f32, z: f32) f32 {
         const u = x - r.x;
         const w = z - r.z;
         const along = u * r.dx + w * r.dz;
         const across = -u * r.dz + w * r.dx;
         if (@abs(across) > r.width * 0.5 or @abs(along) > r.run * 0.5) return -std.math.inf(f32);
-        if (!r.walkable()) return std.math.inf(f32);
+        if (!r.walkable()) return -std.math.inf(f32);
         return r.y0 + r.rise * (along / r.run + 0.5);
     }
 
@@ -113,6 +114,29 @@ pub const Level = struct {
             inline for (ring) |d| best = @max(best, topOfRamp(r, x + d[0] * radius, z + d[1] * radius));
         }
         return best;
+    }
+
+    /// True when the player's sampled cylinder footprint touches any unwalkable ramp.
+    /// This keeps steep ramps as horizontal blockers while supportHeight remains a floor query.
+    pub fn overlapsUnwalkableRamp(l: *const Level, x: f32, z: f32, radius: f32) bool {
+        const ring = comptime blk: {
+            var r: [8][2]f32 = undefined;
+            for (0..8) |i| {
+                const a = @as(f32, @floatFromInt(i)) * (std.math.pi / 4.0);
+                r[i] = .{ @cos(a), @sin(a) };
+            }
+            break :blk r;
+        };
+        for (l.rampSlice()) |r| {
+            if (r.walkable()) continue;
+            const ext = (r.width + r.run) * 0.5 + radius;
+            if (@abs(x - r.x) > ext or @abs(z - r.z) > ext) continue;
+            if (@abs(topOfRamp(r, x, z)) != std.math.inf(f32)) return true;
+            inline for (ring) |d| {
+                if (@abs(topOfRamp(r, x + d[0] * radius, z + d[1] * radius)) != std.math.inf(f32)) return true;
+            }
+        }
+        return false;
     }
 };
 
@@ -191,6 +215,8 @@ test "supportHeight on stairs and ramps" {
     const r = level.ramps[0];
     const hm = level.supportHeight(r.x, r.z, 0.0);
     try std.testing.expectApproxEqAbs(r.rise * 0.5, hm, 1e-4);
-    // Steep ramp acts as an infinitely tall wall.
-    try std.testing.expect(std.math.isInf(level.supportHeight(9, -5, 0.1)));
+    // Steep ramps are excluded from floor height and exposed as separate blockers.
+    try std.testing.expectApproxEqAbs(@as(f32, 0), level.supportHeight(9, -5, 0.1), 1e-6);
+    try std.testing.expect(level.overlapsUnwalkableRamp(9, -5, 0.1));
+    try std.testing.expect(!level.overlapsUnwalkableRamp(20, -5, 0.1));
 }
