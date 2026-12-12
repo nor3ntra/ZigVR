@@ -10,7 +10,6 @@
 #include "../third_party/amd-fsr-sdk/Kits/FidelityFX/api/include/ffx_api_types.h"
 #include "../third_party/amd-fsr-sdk/Kits/FidelityFX/api/include/vk/ffx_api_vk.h"
 #include "../third_party/amd-fsr-sdk/Kits/FidelityFX/upscalers/include/ffx_upscale.h"
-#include "../third_party/amd-fsr-sdk/Kits/FidelityFX/api/include/vk/ffx_api_vk.h"
 #define XR_USE_GRAPHICS_API_VULKAN 1
 #include "fsr_api.h"
 #include <openxr/openxr.h>
