@@ -968,6 +968,14 @@ pub const Renderer = struct {
         try vk.check(d.QueueSubmit.?(r.ctx.queue, 1, &si, r.fences[slot]));
     }
 
+    /// Wait for this frame's submission before OpenXR releases its swapchain image.
+    /// OpenXR must not hand the image to the compositor while Vulkan is still writing it.
+    pub fn waitFrameComplete(r: *Renderer) !void {
+        if (r.frame == 0) return;
+        const slot = (r.frame - 1) % frames_in_flight;
+        try vk.check(r.ctx.dfns.WaitForFences.?(r.ctx.device, 1, &r.fences[slot], c.VK_TRUE, std.math.maxInt(u64)));
+    }
+
     /// Wait for all submitted work (used before reading back / destroying).
     pub fn waitIdle(r: *Renderer) void {
         _ = r.ctx.dfns.DeviceWaitIdle.?(r.ctx.device);
