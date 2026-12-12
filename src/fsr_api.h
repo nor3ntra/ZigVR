@@ -183,8 +183,10 @@ static inline uint32_t zigvrFsrDispatch(
         width, height, FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_COMPUTE_READ);
     dispatch.output = zigvrFsrResource(output, FFX_API_SURFACE_FORMAT_R16G16B16A16_FLOAT,
         width, height, FFX_API_RESOURCE_USAGE_UAV, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS);
-    dispatch.jitterOffset.x = jitterX;
-    dispatch.jitterOffset.y = jitterY;
+    // FSR's dispatch convention is the inverse of the projection offset applied by the camera.
+    // This matches AMD's official Vulkan integration sample.
+    dispatch.jitterOffset.x = -jitterX;
+    dispatch.jitterOffset.y = -jitterY;
     dispatch.motionVectorScale.x = (float)width;
     dispatch.motionVectorScale.y = (float)height;
     dispatch.renderSize.width = width;
