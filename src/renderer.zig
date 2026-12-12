@@ -885,7 +885,7 @@ pub const Renderer = struct {
                 if (r.fsr_output_initialized) c.VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT else c.VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
                 c.VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, null, 0, null, 1, &input_barrier);
             const eye_fov = scene.eyes[0].fov[2] - scene.eyes[0].fov[3];
-            const dispatch_result = c.zigvrFsrDispatch(&r.fsr, cmd, r.final_color.img, r.depth.img, r.motion.img, r.reactive.img, r.fsr_output.img, r.wide_w, r.eye_h, r.fsr_jitter[0], r.fsr_jitter[1], scene.frame_time_ms, eye_fov, if (r.frame <= 1) 1 else 0);
+            const dispatch_result = c.zigvrFsrDispatch(&r.fsr, cmd, r.final_color.img, r.depth.img, r.motion.img, r.reactive.img, r.fsr_output.img, r.wide_w, r.eye_h, r.fsr_jitter[0], r.fsr_jitter[1], scene.frame_time_ms, eye_fov, if (r.frame <= 1 or scene.frame_time_ms > 50.0) 1 else 0);
             if (dispatch_result != c.FFX_API_RETURN_OK) {
                 std.log.err("FSR dispatch failed (code {d})", .{dispatch_result});
                 return error.FsrDispatch;
