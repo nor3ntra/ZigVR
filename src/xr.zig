@@ -765,6 +765,7 @@ pub const Xr = struct {
                 try xrCheck(x.f.WaitSwapchainImage.?(x.swapchain, &wi), "xrWaitSwapchainImage");
 
                 try r.drawFrame(idx, &scene, null);
+                try r.waitFrameComplete();
 
                 var ri = std.mem.zeroInit(c.XrSwapchainImageReleaseInfo, .{ .@"type" = c.XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO });
                 try xrCheck(x.f.ReleaseSwapchainImage.?(x.swapchain, &ri), "xrReleaseSwapchainImage");
