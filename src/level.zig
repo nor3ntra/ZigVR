@@ -46,6 +46,15 @@ pub const Ramp = struct {
     pub fn yaw(r: Ramp) f32 {
         return std.math.atan2(r.dx, r.dz);
     }
+
+    /// Whether a point lies inside the ramp's rectangular footprint, independent of walkability.
+    pub inline fn containsFootprint(r: Ramp, x: f32, z: f32) bool {
+        const u = x - r.x;
+        const w = z - r.z;
+        const along = u * r.dx + w * r.dz;
+        const across = -u * r.dz + w * r.dx;
+        return @abs(across) <= r.width * 0.5 and @abs(along) <= r.run * 0.5;
+    }
 };
 
 pub const Level = struct {
@@ -131,9 +140,9 @@ pub const Level = struct {
             if (r.walkable()) continue;
             const ext = (r.width + r.run) * 0.5 + radius;
             if (@abs(x - r.x) > ext or @abs(z - r.z) > ext) continue;
-            if (!std.math.isInf(topOfRamp(r, x, z))) return true;
+            if (r.containsFootprint(x, z)) return true;
             inline for (ring) |d| {
-                if (!std.math.isInf(topOfRamp(r, x + d[0] * radius, z + d[1] * radius))) return true;
+                if (r.containsFootprint(x + d[0] * radius, z + d[1] * radius)) return true;
             }
         }
         return false;
