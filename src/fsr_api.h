@@ -121,7 +121,7 @@ static inline uint32_t zigvrFsrGetJitterPhaseCount(
     q.renderWidth = renderWidth;
     q.displayWidth = displayWidth;
     q.pOutPhaseCount = phaseCount;
-    return fsr->functions.Query(fsr->context, &q.header);
+    return fsr->functions.Query(&fsr->context, &q.header);
 }
 
 static inline uint32_t zigvrFsrGetJitterOffset(
